@@ -215,11 +215,18 @@ function colorDialog(index){
 function coverURL(raw){
  try{const u=new URL(raw);return u.protocol==='https:'&&!u.username&&!u.password&&u.href.length<=2048?u.href:''}catch{return ''}
 }
+function seriesTitle(slug){
+ let title=slug.replace(/[-_]+/g,' ')
+ for(let i=0;i<3;i++){
+  try{const next=decodeURIComponent(title);if(next===title)break;title=next}catch{break}
+ }
+ return title.replace(/\\(['"])/g,'$1').trim()
+}
 function normalize(x){
  try{
  const u=new URL(x.url)
  if(u.protocol!=='https:'||!['www.demonicscans.org','demonicscans.org'].includes(u.host)||!/^\/(manga|title)\/[^/]+\/?$/.test(u.pathname)||u.href.length>749)return null
- const slug=decodeURIComponent(u.pathname.split('/')[2]).replace(/[-_]+/g,' ')
+ const slug=seriesTitle(u.pathname.split('/')[2])
  const title=typeof x.title==='string' && !/…|\.\.\./.test(x.title)?x.title.trim():''
  return {url:'https://demonicscans.org'+u.pathname.replace(/\/$/,''),title:(title||slug).slice(0,400),cover:coverURL(x.cover||x.imageUrl||x.coverUrl),comment:''}
  }catch{return null}
@@ -251,6 +258,7 @@ async function fillMissing(alternate=false){
   const x=all().find(v=>needsCover(v) && !tried.has(v.url))
   if(!x)break
   tried.add(x.url)
+  if(!alternate && typeof location!=='undefined' && location.protocol==='https:' && !brokenCovers.has(coverKey(x)))continue
   if($('#progress'))$('#progress').textContent='Recherche des couvertures…'
   try{
    const data=await api('cover?url='+encodeURIComponent(x.url)+(alternate?'&source=mu':''))
@@ -269,7 +277,7 @@ async function fillMissing(alternate=false){
 }
 function refreshCovers(){
  if(!running&&$('#progress')&&edit&&board){const n=all().filter(needsCover).length
- $('#progress').innerHTML=n?`${n} couverture(s) non confirmée(s). Réimporte le JSON enrichi ou complète chaque fiche. `+btn('retrycover','Réessayer','','ghost')+btn('catalog','Chercher sur MangaUpdates','search','ghost'):''}
+ $('#progress').innerHTML=n?`${n} couverture(s) en attente ou indisponible(s). `+btn('retrycover','Réessayer','','ghost')+btn('catalog','Chercher sur MangaUpdates','search','ghost'):''}
 }
 function importer(bulk=false){
  dialog('Ajouter des manhwas',`<div class="tabs">${btn('import','Par lien','share',bulk?'':'selected')}${btn('bulk','Fichier JSON','send',bulk?'selected':'')}</div>`+

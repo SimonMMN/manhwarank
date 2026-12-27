@@ -68,10 +68,17 @@ async function lookupCover(target){
  await cache.put(request,new Response(cover,{headers:{'Cache-Control':'public, max-age='+(cover?86400:1800)}}))
  return cover
 }
+function seriesTitle(slug){
+ let title=slug.replace(/[-_]+/g,' ')
+ for(let i=0;i<3;i++){
+  try{const next=decodeURIComponent(title);if(next===title)break;title=next}catch{break}
+ }
+ return title.replace(/\\(['"])/g,'$1').trim()
+}
 async function thumbnail(req,name){
  let decoded
  try{decoded=decodeURIComponent(name)}catch{}
- check(decoded && /^[^/\\\x00-\x1f]{1,400}\.webp$/i.test(decoded),'Nom invalide.')
+ check(decoded && /^[^/\\\x00-\x1f]{1,400}\.(?:webp|jpe?g|png)$/i.test(decoded),'Nom invalide.')
  const url='https://readermc.org/images/thumbnails/'+encodeURIComponent(decoded)
  const cache=globalThis.caches?.default
  const key=new URL('/api/thumb',req.url)
@@ -123,11 +130,18 @@ async function seriesCover(req,env,target){
  let stored=await env.COVERS.get(objectKey)
  let body=stored?.body,type=stored?.httpMetadata?.contentType
  if(!stored){
-  // Seule la fiche de la série peut désigner une image à conserver.
   const {cover}=await (await metadata(target,false,req)).json()
   const base='https://readermc.org/images/thumbnails/'
-  check(cover?.startsWith(base),'Couverture introuvable.',404)
-  const src=await thumbnail(req,new URL(cover).pathname.slice('/images/thumbnails/'.length))
+  const title=seriesTitle(new URL(target).pathname.split('/')[2])
+  const names=new Set()
+  if(cover?.startsWith(base))names.add(new URL(cover).pathname.slice('/images/thumbnails/'.length))
+  for(const ext of ['webp','jpg','png'])names.add(encodeURIComponent(title+'.'+ext))
+  let src
+  for(const name of names){
+   try{src=await thumbnail(req,name);break}
+   catch(e){if(e.status!==404&&e.status!==400)throw e}
+  }
+  check(src,'Couverture introuvable.',404)
   type=src.headers.get('content-type')
   const limit=2*1024*1024
   const reader=src.body.getReader(),parts=[]
