@@ -124,7 +124,7 @@ async function seriesCover(req,env,target){
  const id=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')
  const objectKey='series/'+id
  const cache=globalThis.caches?.default
- const cacheKey=new URL('/api/series-cover/'+id,req.url).href
+ const cacheKey=new URL('/api/series-cover/v2/'+id,req.url).href
  const hit=await cache?.match(cacheKey)
  if(hit)return new Response(hit.body,hit)
  let stored=await env.COVERS.get(objectKey)
@@ -162,7 +162,7 @@ async function seriesCover(req,env,target){
   await env.COVERS.put(objectKey,body,{httpMetadata:{contentType:type},onlyIf:{etagDoesNotMatch:'*'}})
  }
  check(/^image\/(jpeg|png|webp)$/.test(type),'Format invalide.',415)
- const result=new Response(body,{headers:{'Content-Type':type,'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'}})
+ const result=new Response(body,{headers:{'Content-Type':type,'Cache-Control':'public, max-age=2592000','X-Content-Type-Options':'nosniff'}})
  if(cache)await cache.put(cacheKey,result.clone()).catch(()=>{})
  return result
 }
