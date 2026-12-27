@@ -2,7 +2,7 @@ name: Captures Python
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/miniatures.yml', 'scripts/capture_cloud.py']
+    paths: ['.github/workflows/miniatures.yml', 'scripts/capture_cloud.py', 'scripts/store_cloud.py']
   workflow_dispatch:
     inputs:
       series:

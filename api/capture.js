@@ -9,8 +9,8 @@ export async function upload(req,env){
  try{
   ;({payload}=await jwtVerify(auth.slice(7),keys,{issuer,audience,algorithms:['RS256'],maxTokenAge:'5m',requiredClaims:['exp','iat']}))
  }catch{return new Response(null,{status:401})}
- if(payload.repository_id!=='1514240803'||payload.ref!=='refs/heads/main'||
-    payload.workflow_ref!=='SimonMMN/manhwarank/.github/workflows/miniatures.yml@refs/heads/main'||
+ if(String(payload.repository_id)!=='1514240803'||payload.ref!=='refs/heads/main'||
+    (payload.workflow_ref||'').toLowerCase()!=='simonmmn/manhwarank/.github/workflows/miniatures.yml@refs/heads/main'||
     !['push','workflow_dispatch'].includes(payload.event_name))return new Response(null,{status:403})
  const slug=new URL(req.url).searchParams.get('slug')
  if(!slug||!/^[a-z0-9_%~-]{1,400}$/i.test(slug)||req.headers.get('content-type')!=='image/jpeg'||
