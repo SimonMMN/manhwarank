@@ -1,5 +1,4 @@
 """Transfert des seuls JPEG produits par le job capture, sans clé permanente."""
-import base64
 from urllib.error import HTTPError
 import hashlib, json, os, re, time
 from pathlib import Path
@@ -22,8 +21,6 @@ for url,entry in json.loads((folder/'index.json').read_text()).items():
         req=Request(endpoint,headers={'Authorization':'Bearer '+os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
         with urlopen(req,timeout=20) as res: token=json.load(res)['value']
         print('::add-mask::'+token,flush=True)
-        claims=json.loads(base64.urlsafe_b64decode(token.split('.')[1]+'==='))
-        print('Contexte public', {k:claims.get(k) for k in ('repository_id','ref','workflow_ref','event_name')})
     req=Request(api+'?'+urlencode({'slug':match[1]}),data=data,method='PUT',
                 headers={'User-Agent':'ManhwaRank-GitHub-Actions/1.0','Authorization':'Bearer '+token,'Content-Type':'image/jpeg'})
     try:
@@ -34,7 +31,7 @@ for url,entry in json.loads((folder/'index.json').read_text()).items():
     with response as res:
         if res.status not in (201,204): raise ValueError('Réponse inattendue')
         print('R2',res.status,match[1])
-    with urlopen(api.replace('/capture','/series-cover')+'?'+urlencode({'url':url}),timeout=30) as res:
+    with urlopen(Request(api.replace('/capture','/series-cover')+'?'+urlencode({'url':url}),headers={'User-Agent':'ManhwaRank-GitHub-Actions/1.0'}),timeout=30) as res:
         if not res.headers.get_content_type().startswith('image/'): raise ValueError('Lecture impossible')
         body=res.read()
         if len(body)<64: raise ValueError('Image vide')
