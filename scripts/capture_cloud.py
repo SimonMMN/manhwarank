@@ -54,27 +54,4 @@ def capture():
     print(len(data),'captures sur',len(urls))
     if not data: raise SystemExit(1)
 
-def save():
-    account,key,secret = [os.getenv(k) for k in ('R2_ACCOUNT_ID','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY')]
-    if not all((account,key,secret)):
-        print('::warning::R2 non configuré. Captures dans l’artefact uniquement.')
-        return
-    if not re.fullmatch('[a-f0-9]{32}',account): raise ValueError('Compte invalide')
-    import boto3
-    client=boto3.client('s3',region_name='auto',endpoint_url=f'https://{account}.r2.cloudflarestorage.com',
-                        aws_access_key_id=key,aws_secret_access_key=secret)
-    for url,entry in json.loads(index.read_text()).items():
-        name=entry['file']
-        if not re.fullmatch(r'[a-f0-9]{64}\.jpg',name): raise ValueError('Fichier invalide')
-        image=(folder/name).read_bytes()
-        if len(image)>2097152 or not image.startswith(b'\xff\xd8\xff') or hashlib.sha256(image).hexdigest()+'.jpg'!=name:
-            raise ValueError('Capture invalide')
-        ident=hashlib.sha256(urlsplit(url).path.lower().encode()).hexdigest()
-        try:
-            client.put_object(Bucket='manhwarank-covers',Key='series/'+ident,Body=image,ContentType='image/jpeg',IfNoneMatch='*')
-        except client.exceptions.ClientError as exc:
-            if exc.response['ResponseMetadata']['HTTPStatusCode']!=412: raise
-        print('R2',url)
-
-if __name__=='__main__':
-    save() if '--save' in sys.argv else capture()
+if __name__=='__main__': capture()
