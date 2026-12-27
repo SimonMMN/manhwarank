@@ -1,0 +1,10 @@
+dist/
+site.tar.gz
+local.sqlite*
+
+.wrangler/
+.dev.vars*
+.env*
+node_modules/
+wrangler.json
+!.dev.vars.example

@@ -1,0 +1,376 @@
+
+'use strict'
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)]
+const escapeHTML=s=>String(s??'').replace(/[<>"'&]/g,c=>({'<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','&':'&amp;'}[c]))
+const h=escapeHTML, main=$('main'), modal=$('#modal')
+const paths={
+ logo:'M2 7 12 2l10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5',
+ plus:'M12 5v14M5 12h14', close:'M6 6l12 12M6 18 18 6',
+ grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+ list:'M4 5h16M4 12h12M4 19h8', back:'M15 5l-7 7 7 7', right:'M9 5l7 7-7 7', down:'M5 9l7 7 7-7',up:'M5 15l7-7 7 7',
+ search:'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6', bin:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',
+ undo:'M3 11l5-5M3 11l5 5M3 11h11a6 6 0 0 1 6 6', reset:'M3 10a9 9 0 1 1 2 9M3 4v6h6',
+ edit:'M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4', share:'M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2',
+ send:'M4 14v6h16v-6M12 15V3M7 8l5-5 5 5',copy:'M8 8h13v13H8zM15 5V2H2v13h3', comment:'M3 4h18v13H9l-6 4z',
+ text:'M4 7V4h16v3M12 4v16M8 20h8', check:'M4 13l5 5L20 6',
+ fire:'M12 22c-7 0-11-8-6-14 0 3 2 4 2 4 4-4 1-7 5-10 0 5 7 7 7 13 0 4-3 7-8 7zM12 22c-4-2-2-6 1-8 0 3 4 4-1 8z',
+ user:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a8 6 0 0 1 16 0v2',
+ help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 3c-1 .4-1 1-1 2M12 17v.1'
+}
+const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[k]}"/></svg>`
+const btn=(a,label,i='',cls='',extra='')=>`<button type="button" class="${cls}" data-a="${a}" ${extra}>${i?icon(i):''}${label}</button>`
+const tiny=(a,label,i,extra='')=>btn(a,'',i,'tiny',`title="${h(label)}" aria-label="${h(label)}" ${extra}`)
+const search=(id,ph)=>`<label class="search">${icon('search')}<input type="search" id="${id}" placeholder="${ph}" aria-label="${ph}"></label>`
+const blank=()=>({title:'',author:'',rows:['S','A','B','C','D'].map((name,i)=>({name,color:['#ff848b','#ffb478','#ffda7c','#88dfbc','#91aeff'][i],items:[]})),pool:[]})
+const demoTitles=['Solo Leveling','Chronicles of Heavenly Demon','The Great Mage Returns After 4000 Years','Reaper of the Drifting Moon','The Villainess Turns the Hourglass','The Beginning After the End']
+const examples=['Les incontournables du Murim','Mes favoris de fantasy','Réincarnations et retours'].map((title,i)=>{
+ const x=blank()
+ const order=[[1,3,5],[0,2,5,4],[2,4,1,5,0]][i]
+ order.forEach((v,n)=>x.rows[n].items.push({title:demoTitles[v],url:'https://demonicscans.org/manga/'+demoTitles[v].replaceAll(' ','-'),cover:`art/demo${v}.webp`,comment:''}))
+ x.rows=x.rows.filter(r=>r.items.length)
+ return {...x,id:'demo'+i,title,author:'ManhwaRank',demo:true,size:order.length,cover:x.rows[0].items[0].cover}
+})
+let edit=false,board,historyStack=[],showNames=false,current='',timer,serial=0,query='',gallery=[],more=false
+function message(t){clearTimeout(timer);$('#toast').hidden=false;$('#toast').textContent=t;timer=setTimeout(()=>$('#toast').hidden=true,4200)}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{message('Stockage local indisponible. Garde cet onglet ouvert.')}}
+function read(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}}
+const draftKey='mr-draft-v1'
+showNames=!!read('names')
+function dialog(title,content,submit,accept='Valider'){
+ modal.innerHTML=`<form><div class="line"><h2 id="modalTitle">${h(title)}</h2>${tiny('close','Fermer','close')}</div>${content}<p role="alert"></p>${submit?`<button class="primary wide" type="submit">${accept}</button>`:''}</form>`
+ modal.setAttribute('aria-labelledby','modalTitle')
+ if(!modal.open)modal.showModal()
+ modal.scrollTop=0
+ modal.querySelector('form').onsubmit=async e=>{
+  e.preventDefault()
+  if(!submit)return
+  let b=e.submitter
+  if(b)b.disabled=true
+  try{await submit(new FormData(e.target))}catch(err){modal.querySelector('[role=alert]').textContent=err.message}finally{if(b)b.disabled=false}
+ }
+}
+modal.onclick=e=>{if(e.target===modal)modal.close()}
+const field=(label,key,value='',max=100,type='text',ph='',required=true)=>`<label>${label}<input autocomplete="off" name="${key}" maxlength="${max}" type="${type}" value="${h(value)}" placeholder="${h(ph)}" ${required?'required':''}></label>`
+async function api(path,method='GET',body){
+ if(window.API_PENDING)throw Error('La publication attend la connexion à Cloudflare. Ton brouillon reste local.')
+ const res=await fetch(window.API_BASE+'/api/'+path,{method,signal:AbortSignal.timeout(20000),...(body?{body:JSON.stringify(body),headers:{'Content-Type':'application/json'}}:{})})
+ if(!res.headers.get('content-type')?.includes('application/json'))throw Error('API indisponible. Vérifie la configuration du serveur.')
+ const data=await res.json()
+ if(!res.ok)throw Error(data.error||'Erreur du serveur')
+ return data
+}
+const anchor=(path,t,i,cls='')=>`<a class="btn ${cls}" href="#${path}">${i?icon(i):''}${t}</a>`
+function header(){
+ $('header').innerHTML=`<nav class="wrap"><a class="brand" href="#accueil">${icon('logo')}<span>Manhwa<b>Rank</b></span></a><a class="nav ${current==='accueil'?'on':''}" href="#accueil">Accueil</a><a class="nav ${current==='galerie'?'on':''}" href="#galerie">Tier lists</a>${btn('new','Créer <span class="long">une tier list</span>','plus','primary')}</nav>`
+}
+function image(x,cls=''){
+ return `<span class="picture ${cls}">${x.cover?`<img alt="" loading="lazy" referrerpolicy="no-referrer" src="${h(x.cover)}">`:''}<span>${h(x.title)}</span></span>`
+}
+document.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.remove()},true)
+function cards(xs){
+ return xs.map(x=>`<article><a href="#liste/${x.id}">${image(x,'banner')}<span class="count">${icon('logo')}${x.size} titres</span><div class="info"><h3>${h(x.title)}</h3><div class="by">${icon('user')}${h(x.author)}${x.demo?'<span>Exemple</span>':''}</div></div></a>${x.demo?'':tiny('delete:'+x.id,'Supprimer la liste','bin')}</article>`).join('')
+}
+function home(){
+ main.innerHTML=`<section class="hero"><div class="wrap"><h1>Crée ta tier list<br><em>de manhwas.</em></h1><p>Classe tes lectures et partage tes coups de cœur.</p><div class="actions">${btn('new','Créer une tier list','plus','primary')}${anchor('galerie','Explorer les listes','grid')}</div>${read(draftKey)?btn('resume','Reprendre le brouillon','edit','ghost draft'):''}</div></section>
+ <section class="wrap discover"><div class="line"><h2>${icon('fire')}<span id="latest">Tier lists à découvrir</span></h2><a href="#galerie" class="viewall">Tout voir ${icon('right')}</a></div><div class="cards" id="featured">${cards(examples)}</div></section>`
+ api('lists').then(d=>{if(current==='accueil' && d.lists.length){$('#latest').textContent='Dernières publications';$('#featured').innerHTML=cards(d.lists.slice(0,3))}}).catch(()=>{})
+}
+let generation=0
+async function loadGallery(append=false){
+ const n=++generation
+ try{
+  const {lists,more:m}=await api(`lists?q=${encodeURIComponent(query)}&offset=${append?gallery.length:0}`)
+  if(n!==generation||current!=='galerie')return
+  more=m;gallery=append?[...gallery,...lists]:lists
+  const demos=examples.filter(x=>x.title.toLowerCase().includes(query.toLowerCase()))
+  $('#results').innerHTML=(gallery.length?`<div class="cards">${cards(gallery)}</div>`:`<p class="empty">${query?'Aucune publication trouvée.':'Pas encore de publication. Crée la première tier list !'}</p>`)+(more?btn('more','Afficher la suite','','wide'):demos.length?`<h2 class="section">Exemples</h2><div class="cards">${cards(demos)}</div>`:'')
+ }catch(e){if($('#results'))$('#results').innerHTML=`<p class="empty">${window.API_PENDING?'La galerie publique attend la connexion à Cloudflare.':'Galerie indisponible. '+btn('retry','Réessayer')}</p><div class="cards">${cards(examples)}</div>`}
+}
+function browse(){
+ query=''
+ main.innerHTML=`<section class="wrap page"><div class="line"><h1>Tier lists publiques</h1>${search('query','Rechercher un titre ou un ID')}</div><div id="results">Chargement…</div></section>`
+ let t
+ $('#query').oninput=e=>{query=e.target.value.trim();clearTimeout(t);t=setTimeout(()=>loadGallery(),180)}
+ loadGallery()
+}
+function go(path){modal.close();if(location.hash==='#'+path)route();else location.hash=path}
+async function route(){
+ const n=++serial
+ modal.close();edit=false;board=null;window.scrollTo(0,0)
+ const [p,id]=location.hash.slice(1).split('/')
+ current=p||'accueil';header()
+ if(p==='galerie')return browse()
+ if(p==='creation'){
+  edit=true;board=read(draftKey)||blank();historyStack=[];draw();fillMissing();return
+ }
+ if(p==='liste' && /^(demo[012]|[A-Z0-9]{10})$/.test(id)){
+  main.innerHTML='<section class="wrap page">Chargement…</section>'
+  try{const x=examples.find(v=>v.id===id)||await api('lists/'+id);if(n===serial){board=structuredClone(x);draw()}}
+  catch(e){if(n===serial)main.innerHTML=`<div class="wrap page"><h2>${h(e.message)}</h2>${anchor('galerie','Retour à la galerie','back')}</div>`}
+  return
+ }
+ home()
+}
+
+
+const group=i=>i<0?board.pool:board.rows[i].items
+const all=()=>[...board.rows.flatMap(r=>r.items),...board.pool]
+const ink=c=>[.299,.587,.114].reduce((v,w,i)=>v+w*parseInt(c.slice(i*2+1,i*2+3),16),0)>149?'#160f20':'#fff'
+function tile(x,k,j){
+ return `<button type="button" class="tile" data-a="item:${k}:${j}" data-pos="${k}:${j}" draggable="${edit}" title="${h(x.title)}" aria-label="${h(x.title)}">${image(x)}${x.comment?icon('comment'):''}${showNames?`<span class="caption">${h(x.title)}</span>`:''}</button>`
+}
+function draw(){
+ const filter=$('#filter')?.value||''
+ const row=(r,i)=>`<div class="tier"><button class="tiername" style="background:${r.color};color:${ink(r.color)}" ${edit?`data-a="row:${i}" title="Nom et couleur"`:'disabled'}>${h(r.name)}</button><div class="slot" data-slot="${i}">${r.items.map((x,j)=>tile(x,i,j)).join('')}</div>${edit?`<aside>${tiny('up:'+i,'Monter','up',i===0?'disabled':'')}${tiny('row:'+i,'Personnaliser la ligne','edit')}${tiny('down:'+i,'Descendre','down',i===board.rows.length-1?'disabled':'')}</aside>`:''}</div>`
+ main.innerHTML=`<section class="wrap page editor"><div class="line"><div><h1>${h(board.title||'Nouvelle tier list')}</h1><p>${edit?`${all().length-board.pool.length} sur ${all().length} titres classés`:`Par ${h(board.author)} · ${board.demo?'Exemple illustré':`ID ${board.id}`}`}</p></div>
+ <div class="actions">${edit?btn('import','Ajouter','plus')+btn('publish','Publier','send','primary'):btn('share','Copier le lien','share')+btn('modify','Modifier','edit','primary')}</div></div>
+ <div class="bar">${btn('names',showNames?'Masquer les titres':'Afficher les titres','text','ghost')}${edit?btn('export','Exporter','down','ghost')+btn('undo','Annuler','undo','ghost',historyStack.length?'':'disabled')+btn('reset','Réinitialiser','reset','ghost'):!board.demo?btn('delete:'+board.id,'Supprimer','bin','ghost'):''}</div>
+ <div class="tiers">${board.rows.map(row).join('')}</div>
+ ${edit?btn('addrow','Ajouter une ligne','plus','wide dashed'):''}
+ ${edit||board.pool.length?`<div class="line section"><h2>Non classés (${board.pool.length})</h2>${search('filter','Rechercher un manhwa')}</div><div class="slot pool" data-slot="-1">${board.pool.map((x,j)=>tile(x,-1,j)).join('')}${!board.pool.length&&edit?btn('import','Ajouter des manhwas','plus','ghost'):''}</div>`:''}
+ ${edit?'<p class="note" id="progress"></p>':''}</section>`
+ if($('#filter')){
+  $('#filter').value=filter
+  $('#filter').oninput=()=>$$('.pool .tile').forEach(t=>t.hidden=!t.title.toLowerCase().includes($('#filter').value.toLowerCase()))
+  $('#filter').oninput()
+ }
+}
+function persist(){save(draftKey,board)}
+function change(fn){
+ historyStack.push(JSON.stringify(board));if(historyStack.length>30)historyStack.shift()
+ fn();modal.close();persist();draw()
+}
+function move(k,j,to,index){
+ if(k===to && j===index)return
+ change(()=>{const [x]=group(k).splice(j,1);group(to).splice(index==null?group(to).length:index-(k===to&&j<index?1:0),0,x)})
+}
+let drag
+main.ondragstart=e=>{
+ const el=e.target.closest('.tile')
+ if(!edit||!el){e.preventDefault();return}
+ drag=el.dataset.pos.split(':').map(Number)
+ e.dataTransfer.setData('text/plain',el.dataset.pos);e.dataTransfer.effectAllowed='move'
+ el.classList.add('moving')
+}
+function clearDrag(){for(const t of $$('.over,.before,.after'))t.classList.remove('over','before','after')}
+main.ondragover=e=>{
+ const slot=e.target.closest('[data-slot]')
+ if(!drag||!slot)return
+ e.preventDefault();clearDrag();slot.classList.add('over')
+ const el=e.target.closest('.tile')
+ if(el)el.classList.add(e.clientX<el.getBoundingClientRect().left+el.offsetWidth/2?'before':'after')
+}
+main.ondrop=e=>{
+ e.preventDefault()
+ const slot=e.target.closest('[data-slot]'),t=e.target.closest('.tile')
+ if(slot&&drag)move(...drag,+slot.dataset.slot,t?+t.dataset.pos.split(':')[1]+Number(t.classList.contains('after')):null)
+ drag=null;clearDrag()
+}
+document.addEventListener('dragend',()=>{drag=null;clearDrag();$('.moving')?.classList.remove('moving')})
+function detail(i,j){
+ const x=group(i)[j]
+ const pic=image(x,'large')
+ if(!edit)return dialog(x.title,pic+`<p class="comment">${h(x.comment||'Aucun commentaire.')}</p>`)
+ dialog(x.title,pic+`<label>Commentaire public <small id="length">${x.comment.length}/100</small><textarea name="comment" maxlength="100" placeholder="Ton avis sur ce manhwa…">${h(x.comment)}</textarea></label>
+ <label>Classement<select name="dest">${[...board.rows,{name:'Non classés'}].map((r,k)=>{let v=k===board.rows.length?-1:k;return `<option value="${v}" ${v===i?'selected':''}>${h(r.name)}</option>`}).join('')}</select></label>
+ <details><summary>Modifier la couverture ou le titre</summary>${field('Titre','title',x.title,400)}${field('URL de l’image HTTPS','cover',x.cover.startsWith('art/')?'':x.cover,2048,'url','https://…',false)}</details>
+ ${btn('remove:'+i+':'+j,'Retirer de la liste','bin','danger ghost')}`,f=>{
+  const c=f.get('cover').trim(),title=f.get('title').trim()
+  if(!title||c&&!coverURL(c))throw Error('Vérifie le titre et l’URL HTTPS.')
+  change(()=>{x.title=title;x.comment=f.get('comment');x.cover=c|| (x.cover.startsWith('art/')?x.cover:'')
+   if(+f.get('dest')!==i)group(+f.get('dest')).push(group(i).splice(j,1)[0])})
+ },'Enregistrer')
+ $('textarea').oninput=e=>$('#length').textContent=e.target.value.length+'/100'
+}
+function colorDialog(index){
+ const r=board.rows[index]||{name:'',color:'#af85ff'}
+ dialog(index==null?'Ajouter une ligne':'Personnaliser la ligne',field('Nom','name',r.name,40)+`
+ <div id="sv"><i></i></div><input id="hue" type="range" min="0" max="359" aria-label="Teinte"><div class="actions"><span id="swatch"></span><input id="hex" maxlength="7" pattern="#[a-fA-F0-9]{6}" required aria-label="Couleur hexadécimale"></div>
+ ${index!=null?btn('droprow:'+index,'Supprimer la ligne','bin','ghost danger',board.rows.length===1?'disabled':''):''}`,f=>{
+  if(!f.get('name').trim())throw Error('Donne un nom à cette ligne.')
+  change(()=>{r.name=f.get('name').trim();r.color=$('#hex').value;if(index==null)board.rows.push({...r,items:[]})})
+ },'Enregistrer')
+ let H,S,V
+ const sv=$('#sv'),hex=$('#hex'),hue=$('#hue')
+ function paint(){
+  sv.style.backgroundColor=`hsl(${H} 100% 50%)`
+  sv.firstChild.style.cssText=`left:${100*S}%;top:${100-100*V}%`
+  const channel=n=>{let k=(n+H/60)%6;return Math.round(255*V*(1-S*Math.max(0,Math.min(k,4-k,1)))).toString(16).padStart(2,'0')}
+  hex.value='#'+[5,3,1].map(channel).join('')
+  $('#swatch').style.background=hex.value
+ }
+ function parse(c){
+  if(!/^#[a-f\d]{6}$/i.test(c))return
+  const [a,b,d]=c.slice(1).match(/../g).map(s=>parseInt(s,16)/255)
+  V=Math.max(a,b,d);let delta=V-Math.min(a,b,d);S=V?delta/V:0
+  H=delta?(360+60*(V===a?(b-d)/delta:V===b?2+(d-a)/delta:4+(a-b)/delta))%360:0
+  hue.value=H;paint()
+ }
+ hex.oninput=()=>parse(hex.value);parse(r.color)
+ hue.oninput=()=>{H=+hue.value;paint()}
+ sv.onpointerdown=e=>{sv.setPointerCapture(e.pointerId);sv.onpointermove(e)}
+ sv.onpointermove=e=>{if(!sv.hasPointerCapture(e.pointerId))return
+  const b=sv.getBoundingClientRect(),clip=x=>Math.min(1,Math.max(0,x))
+  S=clip((e.clientX-b.left)/b.width);V=1-clip((e.clientY-b.top)/b.height);paint()}
+}
+function coverURL(raw){
+ try{const u=new URL(raw);return u.protocol==='https:'&&!u.username&&!u.password&&u.href.length<=2048?u.href:''}catch{return ''}
+}
+function normalize(x){
+ try{
+ const u=new URL(x.url)
+ if(u.protocol!=='https:'||!['www.demonicscans.org','demonicscans.org'].includes(u.host)||!/^\/(manga|title)\/[^/]+\/?$/.test(u.pathname)||u.href.length>749)return null
+ const slug=decodeURIComponent(u.pathname.split('/')[2]).replace(/[-_]+/g,' ')
+ const title=typeof x.title==='string' && !/…|\.\.\./.test(x.title)?x.title.trim():''
+ return {url:'https://demonicscans.org'+u.pathname.replace(/\/$/,''),title:(title||slug).slice(0,400),cover:coverURL(x.cover||x.imageUrl||x.coverUrl),comment:''}
+ }catch{return null}
+}
+function add(xs){
+ const existing=new Map(all().map(x=>[x.url.toLowerCase(),x])), seen=new Set(existing.keys()),added=[],updated=new Map()
+ for(const raw of xs){
+  const x=normalize(raw)
+  if(!x)continue
+  const old=existing.get(x.url.toLowerCase())
+  if(old && x.cover && (!old.cover||old.cover.startsWith('art/')))updated.set(old,x.cover)
+  if(seen.has(x.url.toLowerCase()))continue
+  seen.add(x.url.toLowerCase());added.push(x)
+ }
+ if(!added.length&&!updated.size)throw Error('Aucun nouveau lien valide. Vérifie le format et les doublons.')
+ if(all().length+added.length>1500)throw Error('Maximum de 1 500 œuvres par liste.')
+ change(()=>{updated.forEach((v,x)=>x.cover=v);board.pool.push(...added)})
+ message(`${added.length} ajout(s) · ${updated.size} image(s) complétée(s) · ${xs.length-added.length-updated.size} doublon(s) ou lien(s) ignoré(s)`)
+ fillMissing()
+}
+const tried=new Set()
+let running=false
+async function fillMissing(){
+ if(running||!edit||window.API_PENDING)return
+ running=true
+ let fails=0
+ while(edit && board){
+  const x=all().find(v=>!v.cover && !tried.has(v.url))
+  if(!x)break
+  tried.add(x.url)
+  if($('#progress'))$('#progress').textContent='Recherche des couvertures…'
+  try{
+   const data=await api('cover?url='+encodeURIComponent(x.url))
+   if(coverURL(data.cover)&&edit&&board&&all().includes(x)&&!x.cover){
+    x.cover=data.cover;fails=0;persist()
+    const tile=$$('.tile').find(t=>{const [k,j]=t.dataset.pos.split(':').map(Number);return group(k)[j]===x})
+    if(tile)tile.querySelector('.picture').outerHTML=image(x)
+   }else fails++
+  }catch{fails++}
+  if(fails>=4)break
+  await new Promise(resolve=>setTimeout(resolve,300))
+ }
+ running=false
+ if($('#progress')&&edit){const n=all().filter(x=>!x.cover).length
+ $('#progress').innerHTML=n?`${n} couverture(s) manquante(s). Réimporte le JSON enrichi ou complète chaque fiche. `+btn('retrycover','Réessayer','','ghost'):''}
+}
+function importer(bulk=false){
+ dialog('Ajouter des manhwas',`<div class="tabs">${btn('import','Par lien','share',bulk?'':'selected')}${btn('bulk','Fichier JSON','send',bulk?'selected':'')}</div>`+
+ (bulk?`<label class="file">Choisir un fichier JSON<input required type="file" accept=".json,application/json" name="file"></label><p>Importe tes favoris Demonic Scans ou restaure une sauvegarde ManhwaRank dans une liste vide.</p>${btn('help','Aide à l’importation','help','ghost')}`:
+ field('Lien Demonic Scans','url','',750,'url','https://demonicscans.org/manga/Magic-Emperor')+field('URL de couverture (facultatif)','cover','',2048,'url','https://…',false)),async f=>{
+ if(!bulk)return add([{url:f.get('url'),cover:f.get('cover')}])
+ const file=f.get('file')
+ if(file.size>5000000)throw Error('Limite de 5 Mo.')
+ let xs
+ try{xs=JSON.parse((await file.text()).replace(/^\uFEFF/,''))}catch{throw Error('Fichier JSON illisible.')}
+ if(xs?.format==='manhwarank-v1'){
+  if(all().length)throw Error('Ouvre une liste vide pour restaurer un classement.')
+  const seen=new Set()
+  const items=a=>a.map(v=>{
+   const x=normalize(v)
+   if(!x || seen.has(x.url))throw Error('Fichier invalide ou doublon.')
+   seen.add(x.url)
+   if(/^art\/demo[0-5]\.webp$/.test(v.cover))x.cover=v.cover
+   x.comment=String(v.comment||'').slice(0,100)
+   return x
+  })
+  if(!Array.isArray(xs.rows)||!xs.rows.length||xs.rows.length>40)throw Error('Lignes invalides.')
+  const rows=xs.rows.map(r=>{
+   if(!/^#[a-fA-F0-9]{6}$/.test(r.color))throw Error('Couleur invalide.')
+   return {name:String(r.name).slice(0,40)||'Tier',color:String(r.color),items:items(r.items)}
+  })
+  const pool=items(xs.pool)
+  if(seen.size>1500)throw Error('Limite de 1 500 titres.')
+  change(()=>{board={rows,pool,title:String(xs.title||'').slice(0,100),author:String(xs.author||'').slice(0,48)}})
+  return fillMissing()
+ }
+ if(!Array.isArray(xs))throw Error('Le fichier doit contenir un tableau de favoris.')
+ add(xs)
+ },bulk?'Importer':'Ajouter')
+}
+function help(){
+ dialog('Exporter tes favoris',`<ol><li>Connecte-toi à Demonic Scans et ouvre tes <a href="https://demonicscans.org/bookmarks.php" target="_blank" rel="noreferrer">Bookmarks</a>.</li><li>Appuie sur F12 ou Fn + F12, puis ouvre la Console.</li><li>Lis le script ci-dessous. Il parcourt tes favoris et télécharge un JSON local. Exécute-le uniquement si tu le comprends.</li><li>Copie le script, colle-le dans la console puis appuie sur Entrée.</li><li>Laisse l’onglet ouvert jusqu’au téléchargement. Vérifie le total puis importe le fichier ici.</li></ol><textarea readonly id="script"></textarea>${btn('script','Copier le script','copy','primary wide')}${btn('bulk','Retour à l’import','back','ghost')}`)
+ $('#script').value='('+exportBookmarks.toString()+')()'
+}
+
+
+function publish(){
+ if(window.API_PENDING)return dialog('Publication en attente','<p>La connexion à Cloudflare reste à configurer. Ton brouillon est enregistré sur cet appareil. Tu peux aussi l’exporter en JSON.</p>')
+ if(!all().length)return message('Ajoute au moins un manhwa.')
+ const canReplace=board.id&&!board.demo
+ dialog('Publier la tier list',(canReplace?`<label>Mode de publication<select name="mode"><option value="new">Créer une nouvelle tier list</option><option value="replace">Remplacer la liste d’origine</option></select></label>`:'')+field('Titre','title',board.title)+field('Auteur','author',board.author,48)+`<div id="secret">${field('Choisis un code de modification','code','',128,'password')}</div><p>Les titres, les commentaires et les œuvres non classées seront publics. Garde ton code pour les modifications.</p>`,async f=>{
+  const replace=f.get('mode')==='replace'
+  const {id}=await api(replace?'lists/'+board.id:'lists',replace?'PUT':'POST',{rows:board.rows,pool:board.pool,revision:board.revision,title:f.get('title'),author:f.get('author'),code:f.get('code')})
+  try{localStorage.removeItem(draftKey)}catch{}
+  go('liste/'+id);message('Liste publiée · '+id)
+ },'Publier')
+ if(canReplace)$('[name=mode]').onchange=e=>$('#secret').innerHTML=field(e.target.value==='new'?'Choisis un code de modification':'Code de l’auteur','code','',128,'password')
+}
+function removeList(id){
+ dialog('Supprimer cette tier list ?',`<p>Cette action est définitive.</p>${field('Code de l’auteur ou de l’administrateur','code','',128,'password')}`,async f=>{
+  await api('lists/'+id,'DELETE',{code:f.get('code')});go('galerie');message('Tier list supprimée.')
+ },'Supprimer')
+}
+function start(data){
+ const begin=()=>{save(draftKey,data);go('creation')}
+ if(!read(draftKey))return begin()
+ dialog('Un brouillon existe déjà',`<p>Continuer remplacera le brouillon de ce navigateur.</p>${btn('resume','Reprendre le brouillon','edit','wide')}`,begin,'Remplacer le brouillon')
+}
+async function copy(text){
+ try{await navigator.clipboard.writeText(text);message('Copié dans le presse-papiers.')}
+ catch{if(!modal.open||!$('#script'))dialog('Copier le lien','<textarea id="script" readonly></textarea>');$('#script').value=text;$('#script').select();message('Utilise Ctrl+C ou Copier.')}
+}
+document.addEventListener('click',e=>{
+ const action=e.target.closest('[data-a]')?.dataset.a
+ if(!action)return
+ const [a,k,l]=action.split(':'),i=+k,j=+l
+ switch(a){
+  case 'new':return start(blank())
+  case 'resume':return go('creation')
+  case 'modify':return start(structuredClone(board))
+  case 'close':return modal.close()
+  case 'share':return copy(location.href)
+  case 'script':return copy($('#script').value)
+  case 'retry':return loadGallery()
+  case 'more':return loadGallery(true)
+  case 'delete':return removeList(k)
+  case 'names':showNames=!showNames;save('names',showNames);return draw()
+  case 'item':return detail(i,j)
+ }
+ if(!edit)return
+ switch(a){
+  case 'export':{
+   const a=document.createElement('a')
+   a.href=URL.createObjectURL(new Blob([JSON.stringify({format:'manhwarank-v1',rows:board.rows,pool:board.pool,title:board.title,author:board.author},null,2)],{type:'application/json'}))
+   a.download='mon-classement.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);return
+  }
+  case 'publish':return publish()
+  case 'import':return importer()
+  case 'bulk':return importer(true)
+  case 'help':return help()
+  case 'retrycover':tried.clear();return fillMissing()
+  case 'remove':change(()=>group(i).splice(j,1));return message('Œuvre retirée. Utilise Annuler pour la rétablir.')
+  case 'reset':return dialog('Réinitialiser le classement ?','<p>Toutes les œuvres reviendront parmi les non-classés. Les commentaires seront conservés.</p>',()=>change(()=>board.rows.forEach(r=>board.pool.push(...r.items.splice(0)))),'Réinitialiser')
+  case 'undo':if(historyStack.length){board=JSON.parse(historyStack.pop());persist();draw()}return
+  case 'row':return colorDialog(i)
+  case 'addrow':return board.rows.length<40?colorDialog():message('Maximum de 40 lignes.')
+  case 'droprow':return change(()=>board.pool.push(...board.rows.splice(i,1)[0].items))
+  case 'up':case 'down':return change(()=>board.rows.splice(i+(a==='up'?-1:1),0,board.rows.splice(i,1)[0]))
+ }
+})
+window.addEventListener('hashchange',route)
+route()
+

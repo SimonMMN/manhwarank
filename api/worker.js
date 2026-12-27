@@ -1,0 +1,118 @@
+// API commune à l'aperçu et au Worker autonome.
+const json = (body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}})
+function check(ok,message='Données invalides.',status=400){
+ if(!ok) throw Object.assign(new Error(message),{status})
+}
+function field(v,max,required=true){
+ check(typeof v==='string' && v.length<=max && (!required || v.trim()))
+ return v.trim()
+}
+const random = n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('').toUpperCase()
+async function digest(code,salt){
+ const enc=new TextEncoder()
+ const key=await crypto.subtle.importKey('raw',enc.encode(code),'PBKDF2',false,['deriveBits'])
+ const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode(salt),iterations:100000},key,256)
+ return btoa(String.fromCharCode(...new Uint8Array(bits)))
+}
+function validLink(url){
+ return typeof url==='string' && /^https:\/\/(?:www\.)?demonicscans\.org\/(?:manga|title)\/[^/?#\\\s]+\/?$/.test(url) && url.length<750 && new URL(url).pathname.split('/')[2]
+}
+function validCover(s){
+ if(!s || /^art\/demo[0-5]\.webp$/.test(s)) return true
+ if(!/^https:\/\/[^/@\s]+\/\S+$/i.test(s))return false
+ try{let u=new URL(s);return !u.username && !u.password && u.protocol==='https:'}catch{return false}
+}
+function sanitize(value){
+ const seen=new Set()
+ function items(a){
+  check(Array.isArray(a))
+  return a.map(x=>{
+   check(x && validLink(x.url) && !seen.has(x.url),'Lien invalide ou en double.')
+   seen.add(x.url)
+   const cover=field(x.cover||'',2048,false)
+   check(validCover(cover),'Couverture invalide.')
+   return {title:field(x.title,400),url:x.url,cover,comment:field(x.comment||'',100,false)}
+  })
+ }
+ check(Array.isArray(value?.rows) && value.rows.length && value.rows.length<=40)
+ const rows=value.rows.map(r=>{
+  check(r && /^#[\da-f]{6}$/i.test(r.color))
+  return {name:field(r.name,40),color:r.color,items:items(r.items)}
+ })
+ const pool=items(value.pool)
+ check(seen.size>0 && seen.size<=1500,'Ajoute entre 1 et 1 500 œuvres.')
+ return {rows,pool}
+}
+async function metadata(target){
+ check(validLink(target),'Lien Demonic Scans invalide.')
+ let cover='',title=''
+ try{
+  const page=await fetch(target,{redirect:'error',signal:AbortSignal.timeout(6200),headers:{Accept:'text/html'}})
+  if(page.ok && typeof HTMLRewriter!=='undefined'){
+   const take=s=>{if(!s||cover)return; try{const u=new URL(s,target);if(validCover(u.href))cover=u.href}catch{}}
+   await new HTMLRewriter().on('meta[property="og:image"]',{element(e){take(e.getAttribute('content'))}})
+   .on('#manga-page img',{element(e){take(e.getAttribute('data-src')||e.getAttribute('src'))}})
+   .on('#manga-info-container h1',{text(s){title+=s.text}}).transform(page).text()
+  }
+ }catch{}
+ return json({cover,title:title.trim().slice(0,400)})
+}
+async function handle(req,env){
+ const {pathname,searchParams}=new URL(req.url)
+ const method=req.method
+ if(pathname==='/api/cover' && method==='GET')return metadata(searchParams.get('url'))
+ const match=pathname.match(/^\/api\/lists(?:\/([A-Z0-9]{10}))?$/)
+ check(match,'Adresse inconnue.',404)
+ const id=match[1],db=env.DB
+ check(db,'Base de données indisponible.',503)
+ const stmt=(sql,...args)=>db.prepare(sql).bind(...args)
+ if(method==='GET' && !id){
+  const skip=Math.max(0,parseInt(searchParams.get('offset'))||0)
+  const q=(searchParams.get('q')||'').trim().slice(0,100)
+  const result=await stmt('SELECT id,title,author,cover,size,updated FROM lists WHERE instr(lower(title),lower(?))>0 OR id=upper(?) ORDER BY updated DESC,id LIMIT 31 OFFSET ?',q,q,skip).all()
+  return json({lists:result.results.slice(0,30),more:result.results.length>30})
+ }
+ const existing=id && await stmt('SELECT * FROM lists WHERE id=?',id).first()
+ if(id)check(existing,'Classement introuvable.',404)
+ if(method==='GET')return json({id,title:existing.title,author:existing.author,revision:existing.revision,...JSON.parse(existing.payload)})
+ check(id ? ['PUT','DELETE'].includes(method) : method==='POST','Action impossible.',405)
+ check(req.headers.get('content-type')?.startsWith('application/json'))
+ const raw=await req.text()
+ check(raw.length<1200000,'Liste trop volumineuse.',413)
+ let b
+ try{b=JSON.parse(raw)}catch{check(false)}
+ const code=field(b?.code,128)
+ const salt=existing?.salt||random(16),hash=await digest(code,salt)
+ if(id){
+  const admin=method==='DELETE' && env.ADMIN_CODE && code===env.ADMIN_CODE
+  check(admin||hash===existing.digest,'Code incorrect.',403)
+  if(method==='DELETE'){
+   await stmt('DELETE FROM lists WHERE id=?',id).run()
+   return json({ok:true})
+  }
+ }
+ const title=field(b.title,100),author=field(b.author,48)
+ const data=sanitize(b)
+ const first=data.rows.find(r=>r.items.length)?.items[0]||data.pool[0]
+ const size=data.rows.reduce((n,r)=>n+r.items.length,data.pool.length)
+ const args=[title,author,first.cover,size,JSON.stringify(data),Date.now()]
+ const key=id||random(5)
+ if(id){
+  const result=await stmt('UPDATE lists SET title=?,author=?,cover=?,size=?,payload=?,updated=?,revision=revision+1 WHERE id=? AND revision=?',...args,id,Number(b.revision)||0).run()
+  check(result.meta.changes,'Cette liste a changé. Recharge-la avant de la remplacer.',409)
+ }else await stmt('INSERT INTO lists (title,author,cover,size,payload,updated,id,salt,digest) VALUES (?,?,?,?,?,?,?,?,?)',...args,key,salt,hash).run()
+ return json({id:key})
+}
+async function serve(req,env){
+ const origin=req.headers.get('Origin')
+ const allowed=env.FRONTEND_ORIGIN || new URL(req.url).origin
+ if(origin && origin!==allowed && origin!==new URL(req.url).origin)return json({error:'Origine non autorisée.'},403)
+ let res
+ try{res=req.method==='OPTIONS'?new Response(null,{status:204}):await handle(req,env)}
+ catch(e){res=json({error:e.status?e.message:'Service indisponible. Réessaie dans un instant.'},e.status||500)}
+ res.headers.set('Access-Control-Allow-Origin',allowed)
+ res.headers.set('Access-Control-Allow-Methods','GET,POST,PUT,DELETE,OPTIONS')
+ res.headers.set('Access-Control-Allow-Headers','Content-Type')
+ return res
+}
+export default {fetch:serve}

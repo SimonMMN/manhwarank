@@ -1,0 +1,16 @@
+{
+  "name": "manhwarank",
+  "main": "api/worker.js",
+  "compatibility_date": "2026-03-01",
+  "workers_dev": true,
+  "assets": { "directory": "./docs" },
+  "vars": { "FRONTEND_ORIGIN": "https://simonmmn.github.io" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "manhwarank",
+      "database_id": "00000000-0000-4000-8000-000000000000",
+      "migrations_dir": "./drizzle"
+    }
+  ]
+}
