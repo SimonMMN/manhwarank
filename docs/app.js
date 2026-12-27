@@ -128,7 +128,7 @@ function draw(){
  <div class="tiers">${board.rows.map(row).join('')}</div>
  ${edit?btn('addrow','Ajouter une ligne','plus','wide dashed'):''}
  ${edit||board.pool.length?`<div class="line section"><h2>Non classés (${board.pool.length})</h2>${search('filter','Rechercher un manhwa')}</div><div class="slot pool" data-slot="-1">${board.pool.map((x,j)=>tile(x,-1,j)).join('')}${!board.pool.length&&edit?btn('import','Ajouter des manhwas','plus','ghost'):''}</div>`:''}
- ${edit?'<p class="note" id="progress"></p>':''}</section>`
+ ${edit?'<p class="note" id="progress">'+(all().some(x=>!x.cover)?btn('catalog','Chercher les couvertures sur MangaUpdates','search','ghost'):'')+'</p>':''}</section>`
  if($('#filter')){
   $('#filter').value=filter
   $('#filter').oninput=()=>$$('.pool .tile').forEach(t=>t.hidden=!t.title.toLowerCase().includes($('#filter').value.toLowerCase()))
@@ -169,7 +169,7 @@ main.ondrop=e=>{
 document.addEventListener('dragend',()=>{drag=null;clearDrag();$('.moving')?.classList.remove('moving')})
 function detail(i,j){
  const x=group(i)[j]
- const pic=image(x,'large')
+ const pic=image(x,'large')+(/\.mangaupdates\.com\//i.test(x.cover)?'<p style="text-align:center"><a href="https://www.mangaupdates.com/" target="_blank" rel="noreferrer">Couverture via MangaUpdates</a></p>':'')
  if(!edit)return dialog(x.title,pic+`<p class="comment">${h(x.comment||'Aucun commentaire.')}</p>`)
  dialog(x.title,pic+`<label>Commentaire public <small id="length">${x.comment.length}/100</small><textarea name="comment" maxlength="100" placeholder="Ton avis sur ce manhwa…">${h(x.comment)}</textarea></label>
  <label>Classement<select name="dest">${[...board.rows,{name:'Non classés'}].map((r,k)=>{let v=k===board.rows.length?-1:k;return `<option value="${v}" ${v===i?'selected':''}>${h(r.name)}</option>`}).join('')}</select></label>
@@ -243,17 +243,18 @@ function add(xs){
 }
 const tried=new Set()
 let running=false
-async function fillMissing(){
+async function fillMissing(alternate=false){
  if(running||!edit||window.API_PENDING)return
  running=true
  let fails=0
- while(edit && board){
+ const active=board
+ while(edit && board===active && board){
   const x=all().find(v=>!v.cover && !tried.has(v.url))
   if(!x)break
   tried.add(x.url)
   if($('#progress'))$('#progress').textContent='Recherche des couvertures…'
   try{
-   const data=await api('cover?url='+encodeURIComponent(x.url))
+   const data=await api('cover?url='+encodeURIComponent(x.url)+(alternate?'&source=mu':''))
    if(coverURL(data.cover)&&edit&&board&&all().includes(x)&&!x.cover){
     x.cover=data.cover;fails=0;persist()
     const tile=$$('.tile').find(t=>{const [k,j]=t.dataset.pos.split(':').map(Number);return group(k)[j]===x})
@@ -261,11 +262,11 @@ async function fillMissing(){
    }else fails++
   }catch{fails++}
   if(fails>=4)break
-  await new Promise(resolve=>setTimeout(resolve,300))
+  await new Promise(resolve=>setTimeout(resolve,alternate?2000:450))
  }
  running=false
  if($('#progress')&&edit){const n=all().filter(x=>!x.cover).length
- $('#progress').innerHTML=n?`${n} couverture(s) manquante(s). Réimporte le JSON enrichi ou complète chaque fiche. `+btn('retrycover','Réessayer','','ghost'):''}
+ $('#progress').innerHTML=n?`${n} couverture(s) manquante(s). Réimporte le JSON enrichi ou complète chaque fiche. `+btn('retrycover','Réessayer','','ghost')+btn('catalog','Chercher sur MangaUpdates','search','ghost'):''}
 }
 function importer(bulk=false){
  dialog('Ajouter des manhwas',`<div class="tabs">${btn('import','Par lien','share',bulk?'':'selected')}${btn('bulk','Fichier JSON','send',bulk?'selected':'')}</div>`+
@@ -361,6 +362,7 @@ document.addEventListener('click',e=>{
   case 'import':return importer()
   case 'bulk':return importer(true)
   case 'help':return help()
+  case 'catalog':return dialog('Chercher les couvertures manquantes','<p>Les titres sans image seront recherchés sur MangaUpdates, à partir de leur lien. Aucun commentaire ni chapitre lu ne sera transmis. Vérifie les images proposées avant de publier.</p>',()=>{modal.close();tried.clear();fillMissing(true)},'Rechercher')
   case 'retrycover':tried.clear();return fillMissing()
   case 'remove':change(()=>group(i).splice(j,1));return message('Œuvre retirée. Utilise Annuler pour la rétablir.')
   case 'reset':return dialog('Réinitialiser le classement ?','<p>Toutes les œuvres reviendront parmi les non-classés. Les commentaires seront conservés.</p>',()=>change(()=>board.rows.forEach(r=>board.pool.push(...r.items.splice(0)))),'Réinitialiser')

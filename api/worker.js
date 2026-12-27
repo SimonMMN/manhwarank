@@ -43,8 +43,34 @@ function sanitize(value){
  check(seen.size>0 && seen.size<=1500,'Ajoute entre 1 et 1 500 œuvres.')
  return {rows,pool}
 }
-async function metadata(target){
+// Catalogue de secours, uniquement sur demande. Aucune donnée de lecture.
+async function lookupCover(target){
+ check(validLink(target),'Lien invalide.')
+ const title=decodeURIComponent(new URL(target).pathname.split('/')[2]).replace(/[-_]+/g,' ').trim()
+ const norm=s=>String(s||'').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g,'')
+ const key=norm(title)
+ if(!key||title.length>300)return ''
+ const aliases=key==='magicemperor'?['magicemperor','demonicemperor','thedevilbutler','themagicemperor','mo huang da guanjia','housekeeperisthemagicemperor'].map(norm):[key]
+ const cache=caches.default
+ const request=new Request('https://manhwarank.simon-minyem-mi-ngui-cbe.workers.dev/cache/mu/'+encodeURIComponent(title.toLowerCase()))
+ const cached=await cache.match(request)
+ if(cached)return cached.text()
+ const res=await fetch('https://api.mangaupdates.com/v1/series/search',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json','User-Agent':'ManhwaRank/1.0 (https://github.com/SimonMMN/manhwarank)'},body:JSON.stringify({search:title,perpage:8}),signal:AbortSignal.timeout(6000)})
+ if(!res.ok)return ''
+ const found=(await res.json()).results||[]
+ let cover=''
+ for(const item of found){
+  const r=item.record
+  if(!r||/novel/i.test(r.type||'')||![r.title,item.hit_title,r.hit_title].some(s=>aliases.includes(norm(s))))continue
+  const candidate=r.image?.url?.original||r.image?.url?.thumb
+  if(candidate&&validCover(candidate)&&new URL(candidate).hostname.endsWith('.mangaupdates.com')){cover=candidate;break}
+ }
+ await cache.put(request,new Response(cover,{headers:{'Cache-Control':'public, max-age='+(cover?86400:1800)}}))
+ return cover
+}
+async function metadata(target,alternate){
  check(validLink(target),'Lien Demonic Scans invalide.')
+ if(alternate){try{return json({cover:await lookupCover(target)})}catch{return json({cover:''})}}
  let cover='',title=''
  try{
   const page=await fetch(target,{redirect:'error',signal:AbortSignal.timeout(6200),headers:{Accept:'text/html'}})
@@ -60,7 +86,7 @@ async function metadata(target){
 async function handle(req,env){
  const {pathname,searchParams}=new URL(req.url)
  const method=req.method
- if(pathname==='/api/cover' && method==='GET')return metadata(searchParams.get('url'))
+ if(pathname==='/api/cover' && method==='GET')return metadata(searchParams.get('url'),searchParams.get('source')==='mu')
  const match=pathname.match(/^\/api\/lists(?:\/([A-Z0-9]{10}))?$/)
  check(match,'Adresse inconnue.',404)
  const id=match[1],db=env.DB
