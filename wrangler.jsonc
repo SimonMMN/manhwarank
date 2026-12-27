@@ -9,7 +9,7 @@
     {
       "binding": "DB",
       "database_name": "manhwarank",
-      "database_id": "00000000-0000-4000-8000-000000000000",
+      "database_id": "9cffcb90-a4a5-49f7-97e5-4681631995ba",
       "migrations_dir": "./drizzle"
     }
   ]
