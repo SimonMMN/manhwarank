@@ -135,3 +135,11 @@ ol{padding-left:20px;color:#c9c1db}li{margin:8px 0}li a,summary{color:#bd94ff}
 .banner img[src="art/demo2.webp"]{object-position:center 4%}
 @media(min-width:1051px) and (max-width:1499px){.hero{background-position:center,center,calc(100% + 4vw) 35%}}
 .picture:has(img)>span{visibility:hidden}
+
+nav .language{padding:3px;min-height:0;gap:0;border-radius:10px;font-size:.76rem;letter-spacing:.03em;flex-shrink:0}
+.language span{padding:6px 8px;line-height:1.2;color:#bbb7cc;border-radius:7px}
+html[lang=fr] .language [lang=fr],html[lang=en] .language [lang=en]{background:#7041c3;color:white}
+@media(max-width:900px){nav{gap:14px}nav .long{display:none}}
+@media(max-width:530px){nav{gap:8px}nav .language span{padding:6px 5px}nav .brand svg{display:none}nav button.primary svg{display:none}}
+@media(max-width:400px){nav{gap:5px}nav .brand{font-size:.98rem}nav .nav{font-size:.78rem}nav button.primary{padding:0 6px;font-size:.8rem}nav .language span{padding:6px 4px}}
+@media(max-width:355px){nav{height:auto;min-height:64px;flex-wrap:wrap;padding-block:6px}}

@@ -28,16 +28,16 @@ const examples=['Les incontournables du Murim','Mes favoris de fantasy','Réinca
  const order=[[1,3,5],[0,2,5,4],[2,4,1,5,0]][i]
  order.forEach((v,n)=>x.rows[n].items.push({title:demoTitles[v],url:'https://demonicscans.org/manga/'+demoTitles[v].replaceAll(' ','-'),cover:`art/demo${v}.webp`,comment:''}))
  x.rows=x.rows.filter(r=>r.items.length)
- return {...x,id:'demo'+i,title,author:'ManhwaRank',demo:true,size:order.length,cover:x.rows[0].items[0].cover}
+ return {...x,id:'demo'+i,get title(){return tr(title)},author:'ManhwaRank',demo:true,size:order.length,cover:x.rows[0].items[0].cover}
 })
 let edit=false,board,historyStack=[],showNames=false,current='',timer,serial=0,query='',gallery=[],more=false
 function message(t){clearTimeout(timer);$('#toast').hidden=false;$('#toast').textContent=t;timer=setTimeout(()=>$('#toast').hidden=true,4200)}
-function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{message('Stockage local indisponible. Garde cet onglet ouvert.')}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{message(tr('Stockage local indisponible. Garde cet onglet ouvert.'))}}
 function read(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}}
 const draftKey='mr-draft-v1'
 showNames=!!read('names')
-function dialog(title,content,submit,accept='Valider'){
- modal.innerHTML=`<form><div class="line"><h2 id="modalTitle">${h(title)}</h2>${tiny('close','Fermer','close')}</div>${content}<p role="alert"></p>${submit?`<button class="primary wide" type="submit">${accept}</button>`:''}</form>`
+function dialog(title,content,submit,accept=tr('Valider')){
+ modal.innerHTML=`<form><div class="line"><h2 id="modalTitle">${h(title)}</h2>${tiny('close',tr('Fermer'),'close')}</div>${content}<p role="alert"></p>${submit?`<button class="primary wide" type="submit">${accept}</button>`:''}</form>`
  modal.setAttribute('aria-labelledby','modalTitle')
  if(!modal.open)modal.showModal()
  modal.scrollTop=0
@@ -52,27 +52,31 @@ function dialog(title,content,submit,accept='Valider'){
 modal.onclick=e=>{if(e.target===modal)modal.close()}
 const field=(label,key,value='',max=100,type='text',ph='',required=true)=>`<label>${label}<input autocomplete="off" name="${key}" maxlength="${max}" type="${type}" value="${h(value)}" placeholder="${h(ph)}" ${required?'required':''}></label>`
 async function api(path,method='GET',body){
- if(window.API_PENDING)throw Error('La publication attend la connexion à Cloudflare. Ton brouillon reste local.')
+ if(window.API_PENDING)throw Error(tr('La publication attend la connexion à Cloudflare. Ton brouillon reste local.'))
  const res=await fetch(window.API_BASE+'/api/'+path,{method,signal:AbortSignal.timeout(20000),...(body?{body:JSON.stringify(body),headers:{'Content-Type':'application/json'}}:{})})
- if(!res.headers.get('content-type')?.includes('application/json'))throw Error('API indisponible. Vérifie la configuration du serveur.')
+ if(!res.headers.get('content-type')?.includes('application/json'))throw Error(tr('API indisponible. Vérifie la configuration du serveur.'))
  const data=await res.json()
- if(!res.ok)throw Error(data.error||'Erreur du serveur')
+ if(!res.ok)throw Error(tr(data.error)||tr('Erreur du serveur'))
  return data
 }
 const anchor=(path,t,i,cls='')=>`<a class="btn ${cls}" href="#${path}">${i?icon(i):''}${t}</a>`
+function languageSwitch(){
+ const label=lang==='fr'?'Switch to English':'Passer en français'
+ return '<button type="button" class="language" data-a="language" title="'+label+'" aria-label="'+label+'"><span lang="fr">FR</span><span lang="en">EN</span></button>'
+}
 function header(){
- $('header').innerHTML=`<nav class="wrap"><a class="brand" href="#accueil">${icon('logo')}<span>Manhwa<b>Rank</b></span></a><a class="nav ${current==='accueil'?'on':''}" href="#accueil">Accueil</a><a class="nav ${current==='galerie'?'on':''}" href="#galerie">Tier lists</a>${btn('new','Créer <span class="long">une tier list</span>','plus','primary')}</nav>`
+ $('header').innerHTML=`<nav class="wrap"><a class="brand" href="#accueil">${icon('logo')}<span>Manhwa<b>Rank</b></span></a><a class="nav ${current==='accueil'?'on':''}" href="#accueil">${tr('Accueil')}</a><a class="nav ${current==='galerie'?'on':''}" href="#galerie">Tier lists</a>${languageSwitch()}${btn('new',tr('Créer <span class="long">une tier list</span>'),'plus','primary')}</nav>`
 }
 function image(x,cls=''){
  return `<span class="picture ${cls}">${coverTag(x)}<span>${h(x.title)}</span></span>`
 }
 function cards(xs){
- return xs.map(x=>`<article><a href="#liste/${x.id}">${image(x.coverTitle?{...x,title:x.coverTitle}:x,'banner')}<span class="count">${icon('logo')}${x.size} titres</span><div class="info"><h3>${h(x.title)}</h3><div class="by">${icon('user')}${h(x.author)}${x.demo?'<span>Exemple</span>':''}</div></div></a>${x.demo?'':tiny('delete:'+x.id,'Supprimer la liste','bin')}</article>`).join('')
+ return xs.map(x=>`<article><a href="#liste/${x.id}">${image(x.coverTitle?{...x,title:x.coverTitle}:x,'banner')}<span class="count">${icon('logo')}${x.size}${tr(' titres</span>')}<div class="info"><h3>${h(x.title)}</h3><div class="by">${icon('user')}${h(x.author)}${x.demo?tr('<span>Exemple</span>'):''}</div></div></a>${x.demo?'':tiny('delete:'+x.id,tr('Supprimer la liste'),'bin')}</article>`).join('')
 }
 function home(){
- main.innerHTML=`<section class="hero"><div class="wrap"><h1>Crée ta tier list<br><em>de manhwas.</em></h1><p>Classe tes lectures et partage tes coups de cœur.</p><div class="actions">${btn('new','Créer une tier list','plus','primary')}${anchor('galerie','Explorer les listes','grid')}</div>${read(draftKey)?btn('resume','Reprendre le brouillon','edit','ghost draft'):''}</div></section>
- <section class="wrap discover"><div class="line"><h2>${icon('fire')}<span id="latest">Tier lists à découvrir</span></h2><a href="#galerie" class="viewall">Tout voir ${icon('right')}</a></div><div class="cards" id="featured">${cards(examples)}</div></section>`
- api('lists').then(d=>{if(current==='accueil' && d.lists.length){$('#latest').textContent='Dernières publications';$('#featured').innerHTML=cards(d.lists.slice(0,3))}}).catch(()=>{})
+ main.innerHTML=`<section class="hero"><div class="wrap"><h1>${tr('Crée ta tier list<br><em>de manhwas.</em>')}</h1><p>${tr('Classe tes lectures et partage tes coups de cœur.')}</p><div class="actions">${btn('new',tr('Créer une tier list'),'plus','primary')}${anchor('galerie',tr('Explorer les listes'),'grid')}</div>${read(draftKey)?btn('resume',tr('Reprendre le brouillon'),'edit','ghost draft'):''}</div></section>
+ <section class="wrap discover"><div class="line"><h2>${icon('fire')}<span id="latest">${tr('Tier lists à découvrir')}</span></h2><a href="#galerie" class="viewall">${tr('Tout voir')} ${icon('right')}</a></div><div class="cards" id="featured">${cards(examples)}</div></section>`
+ api('lists').then(d=>{if(current==='accueil' && d.lists.length){$('#latest').textContent=tr('Dernières publications');$('#featured').innerHTML=cards(d.lists.slice(0,3))}}).catch(()=>{})
 }
 let generation=0
 async function loadGallery(append=false){
@@ -82,12 +86,13 @@ async function loadGallery(append=false){
   if(n!==generation||current!=='galerie')return
   more=m;gallery=append?[...gallery,...lists]:lists
   const demos=examples.filter(x=>x.title.toLowerCase().includes(query.toLowerCase()))
-  $('#results').innerHTML=(gallery.length?`<div class="cards">${cards(gallery)}</div>`:`<p class="empty">${query?'Aucune publication trouvée.':'Pas encore de publication. Crée la première tier list !'}</p>`)+(more?btn('more','Afficher la suite','','wide'):demos.length?`<h2 class="section">Exemples</h2><div class="cards">${cards(demos)}</div>`:'')
- }catch(e){if($('#results'))$('#results').innerHTML=`<p class="empty">${window.API_PENDING?'La galerie publique attend la connexion à Cloudflare.':'Galerie indisponible. '+btn('retry','Réessayer')}</p><div class="cards">${cards(examples)}</div>`}
+  $('#results').innerHTML=(gallery.length?`<div class="cards">${cards(gallery)}</div>`:`<p class="empty">${query?tr('Aucune publication trouvée.'):tr('Pas encore de publication. Crée la première tier list !')}</p>`)+(more?btn('more',tr('Afficher la suite'),'','wide'):demos.length?`<h2 class="section">${tr('Exemples')}</h2><div class="cards">${cards(demos)}</div>`:'')
+ }catch(e){if($('#results'))$('#results').innerHTML=`<p class="empty">${window.API_PENDING?tr('La galerie publique attend la connexion à Cloudflare.'):tr('Galerie indisponible.')+' '+btn('retry',tr('Réessayer'))}</p><div class="cards">${cards(examples)}</div>`}
 }
-function browse(){
- query=''
- main.innerHTML=`<section class="wrap page"><div class="line"><h1>Tier lists publiques</h1>${search('query','Rechercher un titre ou un ID')}</div><div id="results">Chargement…</div></section>`
+function browse(initial=''){
+ query=initial
+ main.innerHTML=`<section class="wrap page"><div class="line"><h1>${tr('Tier lists publiques')}</h1>${search('query',tr('Rechercher un titre ou un ID'))}</div><div id="results">${tr('Chargement…')}</div></section>`
+ $('#query').value=query
  let t
  $('#query').oninput=e=>{query=e.target.value.trim();clearTimeout(t);t=setTimeout(()=>loadGallery(),180)}
  loadGallery()
@@ -103,9 +108,9 @@ async function route(){
   edit=true;board=read(draftKey)||blank();historyStack=[];draw();fillMissing();return
  }
  if(p==='liste' && /^(demo[012]|[A-Z0-9]{10})$/.test(id)){
-  main.innerHTML='<section class="wrap page">Chargement…</section>'
+  main.innerHTML=`<section class="wrap page">${tr('Chargement…')}</section>`
   try{const x=examples.find(v=>v.id===id)||await api('lists/'+id);if(n===serial){board=structuredClone(x);draw()}}
-  catch(e){if(n===serial)main.innerHTML=`<div class="wrap page"><h2>${h(e.message)}</h2>${anchor('galerie','Retour à la galerie','back')}</div>`}
+  catch(e){if(n===serial)main.innerHTML=`<div class="wrap page"><h2>${h(e.message)}</h2>${anchor('galerie',tr('Retour à la galerie'),'back')}</div>`}
   return
  }
  home()
@@ -120,14 +125,14 @@ function tile(x,k,j){
 }
 function draw(){
  const filter=$('#filter')?.value||''
- const row=(r,i)=>`<div class="tier"><button class="tiername" style="background:${r.color};color:${ink(r.color)}" ${edit?`data-a="row:${i}" title="Nom et couleur"`:'disabled'}>${h(r.name)}</button><div class="slot" data-slot="${i}">${r.items.map((x,j)=>tile(x,i,j)).join('')}</div>${edit?`<aside>${tiny('up:'+i,'Monter','up',i===0?'disabled':'')}${tiny('row:'+i,'Personnaliser la ligne','edit')}${tiny('down:'+i,'Descendre','down',i===board.rows.length-1?'disabled':'')}</aside>`:''}</div>`
- main.innerHTML=`<section class="wrap page editor"><div class="line"><div><h1>${h(board.title||'Nouvelle tier list')}</h1><p>${edit?`${all().length-board.pool.length} sur ${all().length} titres classés`:`Par ${h(board.author)} · ${board.demo?'Exemple illustré':`ID ${board.id}`}`}</p></div>
- <div class="actions">${edit?btn('import','Ajouter','plus')+btn('publish','Publier','send','primary'):btn('share','Copier le lien','share')+btn('modify','Modifier','edit','primary')}</div></div>
- <div class="bar">${btn('names',showNames?'Masquer les titres':'Afficher les titres','text','ghost')}${edit?btn('export','Exporter','down','ghost')+btn('undo','Annuler','undo','ghost',historyStack.length?'':'disabled')+btn('reset','Réinitialiser','reset','ghost'):!board.demo?btn('delete:'+board.id,'Supprimer','bin','ghost'):''}</div>
+ const row=(r,i)=>`<div class="tier"><button class="tiername" style="background:${r.color};color:${ink(r.color)}" ${edit?`data-a="row:${i}" title="${tr('Nom et couleur')}"`:'disabled'}>${h(r.name)}</button><div class="slot" data-slot="${i}">${r.items.map((x,j)=>tile(x,i,j)).join('')}</div>${edit?`<aside>${tiny('up:'+i,tr('Monter'),'up',i===0?'disabled':'')}${tiny('row:'+i,tr('Personnaliser la ligne'),'edit')}${tiny('down:'+i,tr('Descendre'),'down',i===board.rows.length-1?'disabled':'')}</aside>`:''}</div>`
+ main.innerHTML=`<section class="wrap page editor"><div class="line"><div><h1>${h(board.title||tr('Nouvelle tier list'))}</h1><p>${edit?`${all().length-board.pool.length}${tr(' sur ')}${all().length}${tr(' titres classés')}`:`${tr('Par ')}${h(board.author)} · ${board.demo?tr('Exemple illustré'):`ID ${board.id}`}`}</p></div>
+ <div class="actions">${edit?btn('import',tr('Ajouter'),'plus')+btn('publish',tr('Publier'),'send','primary'):btn('share',tr('Copier le lien'),'share')+btn('modify',tr('Modifier'),'edit','primary')}</div></div>
+ <div class="bar">${btn('names',showNames?tr('Masquer les titres'):tr('Afficher les titres'),'text','ghost')}${edit?btn('export',tr('Exporter'),'down','ghost')+btn('undo',tr('Annuler'),'undo','ghost',historyStack.length?'':'disabled')+btn('reset',tr('Réinitialiser'),'reset','ghost'):!board.demo?btn('delete:'+board.id,tr('Supprimer'),'bin','ghost'):''}</div>
  <div class="tiers">${board.rows.map(row).join('')}</div>
- ${edit?btn('addrow','Ajouter une ligne','plus','wide dashed'):''}
- ${edit||board.pool.length?`<div class="line section"><h2>Non classés (${board.pool.length})</h2>${search('filter','Rechercher un manhwa')}</div><div class="slot pool" data-slot="-1">${board.pool.map((x,j)=>tile(x,-1,j)).join('')}${!board.pool.length&&edit?btn('import','Ajouter des manhwas','plus','ghost'):''}</div>`:''}
- ${edit?'<p class="note" id="progress">'+(all().some(needsCover)?btn('catalog','Chercher les couvertures sur MangaUpdates','search','ghost'):'')+'</p>':''}</section>`
+ ${edit?btn('addrow',tr('Ajouter une ligne'),'plus','wide dashed'):''}
+ ${edit||board.pool.length?`<div class="line section"><h2>${tr('Non classés')} (${board.pool.length})</h2>${search('filter',tr('Rechercher un manhwa'))}</div><div class="slot pool" data-slot="-1">${board.pool.map((x,j)=>tile(x,-1,j)).join('')}${!board.pool.length&&edit?btn('import',tr('Ajouter des manhwas'),'plus','ghost'):''}</div>`:''}
+ ${edit?'<p class="note" id="progress">'+(all().some(needsCover)?btn('catalog',tr('Chercher les couvertures sur MangaUpdates'),'search','ghost'):'')+'</p>':''}</section>`
  if($('#filter')){
   $('#filter').value=filter
   $('#filter').oninput=()=>$$('.pool .tile').forEach(t=>t.hidden=!t.title.toLowerCase().includes($('#filter').value.toLowerCase()))
@@ -168,27 +173,27 @@ main.ondrop=e=>{
 document.addEventListener('dragend',()=>{drag=null;clearDrag();$('.moving')?.classList.remove('moving')})
 function detail(i,j){
  const x=group(i)[j]
- const pic=image(x,'large')+(/\.mangaupdates\.com\//i.test(x.cover)?'<p style="text-align:center"><a href="https://www.mangaupdates.com/" target="_blank" rel="noreferrer">Couverture via MangaUpdates</a></p>':'')
- if(!edit)return dialog(x.title,pic+`<p class="comment">${h(x.comment||'Aucun commentaire.')}</p>`)
- dialog(x.title,pic+`<label>Commentaire public <small id="length">${x.comment.length}/100</small><textarea name="comment" maxlength="100" placeholder="Ton avis sur ce manhwa…">${h(x.comment)}</textarea></label>
- <label>Classement<select name="dest">${[...board.rows,{name:'Non classés'}].map((r,k)=>{let v=k===board.rows.length?-1:k;return `<option value="${v}" ${v===i?'selected':''}>${h(r.name)}</option>`}).join('')}</select></label>
- <details><summary>Modifier la couverture ou le titre</summary>${field('Titre','title',x.title,400)}${field('URL de l’image HTTPS','cover',x.cover.startsWith('art/')?'':x.cover,2048,'url','https://…',false)}</details>
- ${btn('remove:'+i+':'+j,'Retirer de la liste','bin','danger ghost')}`,f=>{
+ const pic=image(x,'large')+(/\.mangaupdates\.com\//i.test(x.cover)?`<p style="text-align:center"><a href="https://www.mangaupdates.com/" target="_blank" rel="noreferrer">${tr('Couverture via MangaUpdates')}</a></p>`:'')
+ if(!edit)return dialog(x.title,pic+`<p class="comment">${h(x.comment||tr('Aucun commentaire.'))}</p>`)
+ dialog(x.title,pic+`<label>${tr('Commentaire public')} <small id="length">${x.comment.length}/100</small><textarea name="comment" maxlength="100" placeholder="${tr('Ton avis sur ce manhwa…')}">${h(x.comment)}</textarea></label>
+ <label>${tr('Classement')}<select name="dest">${[...board.rows,{name:tr('Non classés')}].map((r,k)=>{let v=k===board.rows.length?-1:k;return `<option value="${v}" ${v===i?'selected':''}>${h(r.name)}</option>`}).join('')}</select></label>
+ <details><summary>${tr('Modifier la couverture ou le titre')}</summary>${field(tr('Titre'),'title',x.title,400)}${field(tr('URL de l’image HTTPS'),'cover',x.cover.startsWith('art/')?'':x.cover,2048,'url','https://…',false)}</details>
+ ${btn('remove:'+i+':'+j,tr('Retirer de la liste'),'bin','danger ghost')}`,f=>{
   const c=f.get('cover').trim(),title=f.get('title').trim()
-  if(!title||c&&!coverURL(c))throw Error('Vérifie le titre et l’URL HTTPS.')
+  if(!title||c&&!coverURL(c))throw Error(tr('Vérifie le titre et l’URL HTTPS.'))
   change(()=>{x.title=title;x.comment=f.get('comment');x.cover=c|| (x.cover.startsWith('art/')?x.cover:'')
    if(+f.get('dest')!==i)group(+f.get('dest')).push(group(i).splice(j,1)[0])})
- },'Enregistrer')
+ },tr('Enregistrer'))
  $('textarea').oninput=e=>$('#length').textContent=e.target.value.length+'/100'
 }
 function colorDialog(index){
  const r=board.rows[index]||{name:'',color:'#af85ff'}
- dialog(index==null?'Ajouter une ligne':'Personnaliser la ligne',field('Nom','name',r.name,40)+`
- <div id="sv"><i></i></div><input id="hue" type="range" min="0" max="359" aria-label="Teinte"><div class="actions"><span id="swatch"></span><input id="hex" maxlength="7" pattern="#[a-fA-F0-9]{6}" required aria-label="Couleur hexadécimale"></div>
- ${index!=null?btn('droprow:'+index,'Supprimer la ligne','bin','ghost danger',board.rows.length===1?'disabled':''):''}`,f=>{
-  if(!f.get('name').trim())throw Error('Donne un nom à cette ligne.')
+ dialog(index==null?tr('Ajouter une ligne'):tr('Personnaliser la ligne'),field(tr('Nom'),'name',r.name,40)+`
+ <div id="sv"><i></i></div><input id="hue" type="range" min="0" max="359" aria-label="${tr('Teinte')}"><div class="actions"><span id="swatch"></span><input id="hex" maxlength="7" pattern="#[a-fA-F0-9]{6}" required aria-label="${tr('Couleur hexadécimale')}"></div>
+ ${index!=null?btn('droprow:'+index,tr('Supprimer la ligne'),'bin','ghost danger',board.rows.length===1?'disabled':''):''}`,f=>{
+  if(!f.get('name').trim())throw Error(tr('Donne un nom à cette ligne.'))
   change(()=>{r.name=f.get('name').trim();r.color=$('#hex').value;if(index==null)board.rows.push({...r,items:[]})})
- },'Enregistrer')
+ },tr('Enregistrer'))
  let H,S,V
  const sv=$('#sv'),hex=$('#hex'),hue=$('#hue')
  function paint(){
@@ -241,10 +246,10 @@ function add(xs){
   if(seen.has(x.url.toLowerCase()))continue
   seen.add(x.url.toLowerCase());added.push(x)
  }
- if(!added.length&&!updated.size)throw Error('Aucun nouveau lien valide. Vérifie le format et les doublons.')
- if(all().length+added.length>1500)throw Error('Maximum de 1 500 œuvres par liste.')
+ if(!added.length&&!updated.size)throw Error(tr('Aucun nouveau lien valide. Vérifie le format et les doublons.'))
+ if(all().length+added.length>1500)throw Error(tr('Maximum de 1 500 œuvres par liste.'))
  change(()=>{updated.forEach((v,x)=>x.cover=v);board.pool.push(...added)})
- message(`${added.length} ajout(s) · ${updated.size} image(s) complétée(s) · ${xs.length-added.length-updated.size} doublon(s) ou lien(s) ignoré(s)`)
+ message(`${added.length}${tr(' ajout(s) · ')}${updated.size}${tr(' image(s) complétée(s) · ')}${xs.length-added.length-updated.size}${tr(' doublon(s) ou lien(s) ignoré(s)')}`)
  fillMissing()
 }
 const tried=new Set()
@@ -259,7 +264,7 @@ async function fillMissing(alternate=false){
   if(!x)break
   tried.add(x.url)
   if(!alternate && typeof location!=='undefined' && location.protocol==='https:' && !brokenCovers.has(coverKey(x)))continue
-  if($('#progress'))$('#progress').textContent='Recherche des couvertures…'
+  if($('#progress'))$('#progress').textContent=tr('Recherche des couvertures…')
   try{
    const data=await api('cover?url='+encodeURIComponent(x.url)+(alternate?'&source=mu':''))
    if(coverURL(data.cover)&&edit&&board&&all().includes(x)&&needsCover(x)){
@@ -277,35 +282,35 @@ async function fillMissing(alternate=false){
 }
 function refreshCovers(){
  if(!running&&$('#progress')&&edit&&board){const n=all().filter(needsCover).length
- $('#progress').innerHTML=n?`${n} couverture(s) en attente ou indisponible(s). `+btn('retrycover','Réessayer','','ghost')+btn('catalog','Chercher sur MangaUpdates','search','ghost'):''}
+ $('#progress').innerHTML=n?`${n}${tr(' couverture(s) en attente ou indisponible(s). ')}`+btn('retrycover',tr('Réessayer'),'','ghost')+btn('catalog',tr('Chercher sur MangaUpdates'),'search','ghost'):''}
 }
 function importer(bulk=false){
- dialog('Ajouter des manhwas',`<div class="tabs">${btn('import','Par lien','share',bulk?'':'selected')}${btn('bulk','Fichier JSON','send',bulk?'selected':'')}</div>`+
- (bulk?`<label class="file">Choisir un fichier JSON<input required type="file" accept=".json,application/json" name="file"></label><p>Importe tes favoris Demonic Scans, complète les images avec le fichier index.json de ton dossier covers ou restaure une sauvegarde ManhwaRank dans une liste vide.</p>${btn('help','Aide à l’importation','help','ghost')}`:
- field('Lien Demonic Scans','url','',750,'url','https://demonicscans.org/manga/Magic-Emperor')+field('URL de couverture (facultatif)','cover','',2048,'url','https://…',false)),async f=>{
+ dialog(tr('Ajouter des manhwas'),`<div class="tabs">${btn('import',tr('Par lien'),'share',bulk?'':'selected')}${btn('bulk',tr('Fichier JSON'),'send',bulk?'selected':'')}</div>`+
+ (bulk?`<label class="file">${tr('Choisir un fichier JSON')}<input required type="file" accept=".json,application/json" name="file"></label><p>${tr('Importe tes favoris Demonic Scans, complète les images avec le fichier index.json de ton dossier covers ou restaure une sauvegarde ManhwaRank dans une liste vide.')}</p>${btn('help',tr('Aide à l’importation'),'help','ghost')}`:
+ field(tr('Lien Demonic Scans'),'url','',750,'url','https://demonicscans.org/manga/Magic-Emperor')+field(tr('URL de couverture (facultatif)'),'cover','',2048,'url','https://…',false)),async f=>{
  if(!bulk)return add([{url:f.get('url'),cover:f.get('cover')}])
  const file=f.get('file')
- if(file.size>5000000)throw Error('Limite de 5 Mo.')
+ if(file.size>5000000)throw Error(tr('Limite de 5 Mo.'))
  let xs
- try{xs=JSON.parse((await file.text()).replace(/^\uFEFF/,''))}catch{throw Error('Fichier JSON illisible.')}
+ try{xs=JSON.parse((await file.text()).replace(/^\uFEFF/,''))}catch{throw Error(tr('Fichier JSON illisible.'))}
  if(xs?.format==='manhwarank-v1'){
-  if(all().length)throw Error('Ouvre une liste vide pour restaurer un classement.')
+  if(all().length)throw Error(tr('Ouvre une liste vide pour restaurer un classement.'))
   const seen=new Set()
   const items=a=>a.map(v=>{
    const x=normalize(v)
-   if(!x || seen.has(x.url))throw Error('Fichier invalide ou doublon.')
+   if(!x || seen.has(x.url))throw Error(tr('Fichier invalide ou doublon.'))
    seen.add(x.url)
    if(/^art\/demo[0-5]\.webp$/.test(v.cover))x.cover=v.cover
    x.comment=String(v.comment||'').slice(0,100)
    return x
   })
-  if(!Array.isArray(xs.rows)||!xs.rows.length||xs.rows.length>40)throw Error('Lignes invalides.')
+  if(!Array.isArray(xs.rows)||!xs.rows.length||xs.rows.length>40)throw Error(tr('Lignes invalides.'))
   const rows=xs.rows.map(r=>{
-   if(!/^#[a-fA-F0-9]{6}$/.test(r.color))throw Error('Couleur invalide.')
+   if(!/^#[a-fA-F0-9]{6}$/.test(r.color))throw Error(tr('Couleur invalide.'))
    return {name:String(r.name).slice(0,40)||'Tier',color:String(r.color),items:items(r.items)}
   })
   const pool=items(xs.pool)
-  if(seen.size>1500)throw Error('Limite de 1 500 titres.')
+  if(seen.size>1500)throw Error(tr('Limite de 1 500 titres.'))
   change(()=>{board={rows,pool,title:String(xs.title||'').slice(0,100),author:String(xs.author||'').slice(0,48)}})
   return fillMissing()
  }
@@ -318,51 +323,64 @@ function importer(bulk=false){
    const url=coverURL(entry.cover)
    if(url.startsWith(thumbBase)&&url!==item.cover)fixes.push([item,url])
   }
-  if(!fixes.length)throw Error('Aucune nouvelle adresse de couverture pour cette liste. Importe tes favoris avant index.json.')
+  if(!fixes.length)throw Error(tr('Aucune nouvelle adresse de couverture pour cette liste. Importe tes favoris avant index.json.'))
   change(()=>fixes.forEach(([item,url])=>item.cover=url))
-  return message(fixes.length+' adresse(s) de couverture mise(s) à jour.')
+  return message(fixes.length+tr(' adresse(s) de couverture mise(s) à jour.'))
  }
- if(!Array.isArray(xs))throw Error('Le fichier doit contenir un tableau de favoris.')
+ if(!Array.isArray(xs))throw Error(tr('Le fichier doit contenir un tableau de favoris.'))
  add(xs)
- },bulk?'Importer':'Ajouter')
+ },bulk?tr('Importer'):tr('Ajouter'))
 }
 function help(){
- dialog('Exporter tes favoris',`<ol><li>Connecte-toi à Demonic Scans et ouvre tes <a href="https://demonicscans.org/bookmarks.php" target="_blank" rel="noreferrer">Bookmarks</a>.</li><li>Appuie sur F12 ou Fn + F12, puis ouvre la Console.</li><li>Lis le script ci-dessous. Il parcourt tes favoris et télécharge un JSON local. Exécute-le uniquement si tu le comprends.</li><li>Copie le script, colle-le dans la console puis appuie sur Entrée.</li><li>Laisse l’onglet ouvert jusqu’au téléchargement. Vérifie le total puis importe le fichier ici.</li></ol><textarea readonly id="script"></textarea>${btn('script','Copier le script','copy','primary wide')}${btn('bulk','Retour à l’import','back','ghost')}`)
+ dialog(tr('Exporter tes favoris'),`<ol><li>${tr('Connecte-toi à Demonic Scans et ouvre tes')} <a href="https://demonicscans.org/bookmarks.php" target="_blank" rel="noreferrer">Bookmarks</a>.</li><li>${tr('Appuie sur F12 ou Fn + F12, puis ouvre la Console.')}</li><li>${tr('Lis le script ci-dessous. Il parcourt tes favoris et télécharge un JSON local. Exécute-le uniquement si tu le comprends.')}</li><li>${tr('Copie le script, colle-le dans la console puis appuie sur Entrée.')}</li><li>${tr('Laisse l’onglet ouvert jusqu’au téléchargement. Vérifie le total puis importe le fichier ici.')}</li></ol><textarea readonly id="script"></textarea>${btn('script',tr('Copier le script'),'copy','primary wide')}${btn('bulk',tr('Retour à l’import'),'back','ghost')}`)
  $('#script').value='('+exportBookmarks.toString()+')()'
 }
 
 
 function publish(){
- if(window.API_PENDING)return dialog('Publication en attente','<p>La connexion à Cloudflare reste à configurer. Ton brouillon est enregistré sur cet appareil. Tu peux aussi l’exporter en JSON.</p>')
- if(!all().length)return message('Ajoute au moins un manhwa.')
+ if(window.API_PENDING)return dialog(tr('Publication en attente'),tr('<p>La connexion à Cloudflare reste à configurer. Ton brouillon est enregistré sur cet appareil. Tu peux aussi l’exporter en JSON.</p>'))
+ if(!all().length)return message(tr('Ajoute au moins un manhwa.'))
  const canReplace=board.id&&!board.demo
- dialog('Publier la tier list',(canReplace?`<label>Mode de publication<select name="mode"><option value="new">Créer une nouvelle tier list</option><option value="replace">Remplacer la liste d’origine</option></select></label>`:'')+field('Titre','title',board.title)+field('Auteur','author',board.author,48)+`<div id="secret">${field('Choisis un code de modification','code','',128,'password')}</div><p>Les titres, les commentaires et les œuvres non classées seront publics. Garde ton code pour les modifications.</p>`,async f=>{
+ dialog(tr('Publier la tier list'),(canReplace?`<label>${tr('Mode de publication')}<select name="mode"><option value="new">${tr('Créer une nouvelle tier list')}</option><option value="replace">${tr('Remplacer la liste d’origine')}</option></select></label>`:'')+field(tr('Titre'),'title',board.title)+field(tr('Auteur'),'author',board.author,48)+`<div id="secret">${field(tr('Choisis un code de modification'),'code','',128,'password')}</div><p>${tr('Les titres, les commentaires et les œuvres non classées seront publics. Garde ton code pour les modifications.')}</p>`,async f=>{
   const replace=f.get('mode')==='replace'
   const {id}=await api(replace?'lists/'+board.id:'lists',replace?'PUT':'POST',{rows:board.rows,pool:board.pool,revision:board.revision,title:f.get('title'),author:f.get('author'),code:f.get('code')})
   try{localStorage.removeItem(draftKey)}catch{}
-  go('liste/'+id);message('Liste publiée · '+id)
- },'Publier')
- if(canReplace)$('[name=mode]').onchange=e=>$('#secret').innerHTML=field(e.target.value==='new'?'Choisis un code de modification':'Code de l’auteur','code','',128,'password')
+  go('liste/'+id);message(tr('Liste publiée · ')+id)
+ },tr('Publier'))
+ if(canReplace)$('[name=mode]').onchange=e=>$('#secret').innerHTML=field(e.target.value==='new'?tr('Choisis un code de modification'):tr('Code de l’auteur'),'code','',128,'password')
 }
 function removeList(id){
- dialog('Supprimer cette tier list ?',`<p>Cette action est définitive.</p>${field('Code de l’auteur ou de l’administrateur','code','',128,'password')}`,async f=>{
-  await api('lists/'+id,'DELETE',{code:f.get('code')});go('galerie');message('Tier list supprimée.')
- },'Supprimer')
+ dialog(tr('Supprimer cette tier list ?'),`<p>${tr('Cette action est définitive.')}</p>${field(tr('Code de l’auteur ou de l’administrateur'),'code','',128,'password')}`,async f=>{
+  await api('lists/'+id,'DELETE',{code:f.get('code')});go('galerie');message(tr('Tier list supprimée.'))
+ },tr('Supprimer'))
 }
 function start(data){
  const begin=()=>{save(draftKey,data);go('creation')}
  if(!read(draftKey))return begin()
- dialog('Un brouillon existe déjà',`<p>Continuer remplacera le brouillon de ce navigateur.</p>${btn('resume','Reprendre le brouillon','edit','wide')}`,begin,'Remplacer le brouillon')
+ dialog(tr('Un brouillon existe déjà'),`<p>${tr('Continuer remplacera le brouillon de ce navigateur.')}</p>${btn('resume',tr('Reprendre le brouillon'),'edit','wide')}`,begin,tr('Remplacer le brouillon'))
 }
 async function copy(text){
- try{await navigator.clipboard.writeText(text);message('Copié dans le presse-papiers.')}
- catch{if(!modal.open||!$('#script'))dialog('Copier le lien','<textarea id="script" readonly></textarea>');$('#script').value=text;$('#script').select();message('Utilise Ctrl+C ou Copier.')}
+ try{await navigator.clipboard.writeText(text);message(tr('Copié dans le presse-papiers.'))}
+ catch{if(!modal.open||!$('#script'))dialog(tr('Copier le lien'),'<textarea id="script" readonly></textarea>');$('#script').value=text;$('#script').select();message(tr('Utilise Ctrl+C ou Copier.'))}
 }
 document.addEventListener('click',e=>{
  const action=e.target.closest('[data-a]')?.dataset.a
  if(!action)return
  const [a,k,l]=action.split(':'),i=+k,j=+l
  switch(a){
+  case 'language':{
+   lang=lang==='fr'?'en':'fr'
+   document.documentElement.lang=lang
+   save('mr-language',lang)
+   $('#toast').hidden=true
+   header()
+   if(board){draw();refreshCovers()}
+   else if(current==='galerie')browse($('#query')?.value||'')
+   else if(current==='accueil')home()
+   else route()
+   $('button.language').focus({preventScroll:true})
+   return
+  }
   case 'new':return start(blank())
   case 'resume':return go('creation')
   case 'modify':return start(structuredClone(board))
@@ -386,13 +404,13 @@ document.addEventListener('click',e=>{
   case 'import':return importer()
   case 'bulk':return importer(true)
   case 'help':return help()
-  case 'catalog':return dialog('Chercher les couvertures manquantes','<p>Les titres sans image seront recherchés sur MangaUpdates, à partir de leur lien. Aucun commentaire ni chapitre lu ne sera transmis. Vérifie les images proposées avant de publier.</p>',()=>{modal.close();tried.clear();fillMissing(true)},'Rechercher')
+  case 'catalog':return dialog(tr('Chercher les couvertures manquantes'),tr('<p>Les titres sans image seront recherchés sur MangaUpdates, à partir de leur lien. Aucun commentaire ni chapitre lu ne sera transmis. Vérifie les images proposées avant de publier.</p>'),()=>{modal.close();tried.clear();fillMissing(true)},tr('Rechercher'))
   case 'retrycover':tried.clear();draw();return fillMissing()
-  case 'remove':change(()=>group(i).splice(j,1));return message('Œuvre retirée. Utilise Annuler pour la rétablir.')
-  case 'reset':return dialog('Réinitialiser le classement ?','<p>Toutes les œuvres reviendront parmi les non-classés. Les commentaires seront conservés.</p>',()=>change(()=>board.rows.forEach(r=>board.pool.push(...r.items.splice(0)))),'Réinitialiser')
+  case 'remove':change(()=>group(i).splice(j,1));return message(tr('Œuvre retirée. Utilise Annuler pour la rétablir.'))
+  case 'reset':return dialog(tr('Réinitialiser le classement ?'),tr('<p>Toutes les œuvres reviendront parmi les non-classés. Les commentaires seront conservés.</p>'),()=>change(()=>board.rows.forEach(r=>board.pool.push(...r.items.splice(0)))),tr('Réinitialiser'))
   case 'undo':if(historyStack.length){board=JSON.parse(historyStack.pop());persist();draw()}return
   case 'row':return colorDialog(i)
-  case 'addrow':return board.rows.length<40?colorDialog():message('Maximum de 40 lignes.')
+  case 'addrow':return board.rows.length<40?colorDialog():message(tr('Maximum de 40 lignes.'))
   case 'droprow':return change(()=>board.pool.push(...board.rows.splice(i,1)[0].items))
   case 'up':case 'down':return change(()=>board.rows.splice(i+(a==='up'?-1:1),0,board.rows.splice(i,1)[0]))
  }

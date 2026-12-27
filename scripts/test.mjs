@@ -16,7 +16,7 @@ const call=async (method,path='',body,status=200)=>{
 const source=file('docs/app.js','utf8')
 const sourceData=process.argv[2]?JSON.parse(file(process.argv[2],'utf8')):Array.from({length:116},(_,i)=>({title:'Titre '+i,url:'https://demonicscans.org/manga/Title-'+i}))
 const board={pool:[],rows:[{name:'S',color:'#ff1111',items:[]}]}
-const context={URL,board,all:()=>board.pool,change:fn=>fn(),message:()=>{},sourceData}
+const context={tr:s=>s,URL,board,all:()=>board.pool,change:fn=>fn(),message:()=>{},sourceData}
 vm.runInNewContext(source.slice(source.indexOf('function coverURL'),source.indexOf('const tried='))+';function fillMissing(){};add(sourceData)',context)
 assert.equal(board.pool.length,sourceData.length)
 assert.throws(()=>vm.runInNewContext('add(sourceData)',context))

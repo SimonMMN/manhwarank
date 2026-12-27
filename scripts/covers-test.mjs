@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import worker from '../api/worker.js'
 const file='a'.repeat(64)+'.jpg'
 const url='https://demonicscans.org/manga/Player'
-const ctx=vm.createContext({window:{API_BASE:''},document:{addEventListener(){},querySelectorAll:()=>[]},h:String,fetch:async()=>({json:()=>({[url.toLowerCase()]:{file}})})})
+const ctx=vm.createContext({tr:s=>s,window:{API_BASE:''},document:{addEventListener(){},querySelectorAll:()=>[]},h:String,fetch:async()=>({json:()=>({[url.toLowerCase()]:{file}})})})
 vm.runInContext(readFileSync('docs/covers.js','utf8'),ctx)
 await new Promise(r=>setImmediate(r))
 assert.ok(ctx.coverTag({url,title:'Player'}).includes('src="covers/'+file+'"'))
