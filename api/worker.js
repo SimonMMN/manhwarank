@@ -155,6 +155,7 @@ async function seriesCover(req,env,target){
 async function handle(req,env){
  const {pathname,searchParams}=new URL(req.url)
  const method=req.method
+ if(pathname==='/api/capture' && method==='PUT')return (await import('./capture.js')).upload(req,env)
  if(pathname==='/api/series-cover' && method==='GET')return seriesCover(req,env,searchParams.get('url'))
  if(pathname==='/api/cover' && method==='GET')return metadata(searchParams.get('url'),searchParams.get('source')==='mu',req)
  if(pathname==='/api/thumb' && method==='GET')return thumbnail(req,searchParams.get('name'))

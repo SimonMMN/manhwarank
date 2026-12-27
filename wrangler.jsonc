@@ -3,6 +3,7 @@
   "main": "api/worker.js",
   "compatibility_date": "2026-03-01",
   "workers_dev": true,
+  "r2_buckets": [{ "binding": "COVERS", "bucket_name": "manhwarank-covers" }],
   "assets": { "directory": "./docs" },
   "vars": { "FRONTEND_ORIGIN": "https://simonmmn.github.io" },
   "d1_databases": [
