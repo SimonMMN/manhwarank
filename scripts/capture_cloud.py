@@ -1,6 +1,6 @@
 """Captures GitHub Actions, indépendantes du catalogue local."""
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote
 import hashlib, json, os, re, sys, time
 
 root = Path(__file__).resolve().parents[1]
@@ -8,8 +8,10 @@ folder = root / 'cloud-covers'
 index = folder / 'index.json'
 default = 'Magic-Emperor,Player,Hero-Has-Returned,Reaper-of-the-Drifting-Moon,The-Great-Mage-Returns-After-4000-Years'
 
+aliases=json.loads((root/'docs/aliases.js').read_text(encoding='utf8').split('=',1)[1].strip().rstrip(';'))
+
 def series():
-    slugs = list(dict.fromkeys(x.strip() for x in (os.getenv('SERIES') or default).split(',')))
+    slugs = list(dict.fromkeys(x.strip() for x in (os.getenv('SERIES') or (','.join(aliases) if os.getenv('GITHUB_EVENT_NAME')=='push' else default)).split(',')))
     if len(slugs)>150 or not all(re.fullmatch(r'[A-Za-z0-9_%~-]{1,400}',s) for s in slugs):
         raise ValueError('Identifiants invalides')
     return ['https://demonicscans.org/manga/'+s for s in slugs]
@@ -17,6 +19,8 @@ def series():
 # Adresses de couvertures relevées sur les cinq fiches publiques.
 verified = {slug: 'https://readermc.org/images/thumbnails/'+slug.replace('-', '%20')+'.webp'
             for slug in default.split(',')}
+
+verified.update({s:'https://readermc.org/images/thumbnails/'+quote(name,safe='') for s,name in aliases.items()})
 
 def direct_image(page,url):
     slug=url.rsplit('/',1)[1]
@@ -49,7 +53,7 @@ def capture():
             except Exception as exc:
                 print('Échec',url,str(exc).splitlines()[0],flush=True)
                 if str(exc).endswith(('HTTP 403','HTTP 429')): break
-            time.sleep(2)
+            time.sleep(1.2)
         browser.close()
     print(len(data),'captures sur',len(urls))
     if not data: raise SystemExit(1)

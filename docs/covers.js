@@ -23,10 +23,12 @@ function coverTag(x){
  const cached=remote.startsWith(thumbBase)&&(window.API_BASE||globalThis.location?.protocol==='https:')?
   window.API_BASE+'/api/thumb?name='+encodeURIComponent(remote.slice(thumbBase.length)):remote
  const local=auto&&localCover(key)
+ const alias=globalThis.coverAliases?.[x.url?.split('/').pop()]
+ const exact=auto&&typeof alias==='string'?thumbBase+encodeURIComponent(alias):''
  const guessed=key?thumbBase+encodeURIComponent(x.title)+'.webp':''
  const persistent=auto&&key&&(window.API_BASE||globalThis.location?.protocol==='https:')?
   window.API_BASE+'/api/series-cover?url='+encodeURIComponent(x.url):''
- const sources=[...new Set([local,persistent,remote,cached,guessed,guessed&&guessed.replace(/\.webp$/,'.jpg')].filter(Boolean))]
+ const sources=[...new Set([local,persistent,exact,remote,cached,guessed,guessed&&guessed.replace(/\.webp$/,'.jpg')].filter(Boolean))]
  return `<img alt="" loading="${auto?'eager':'lazy'}" referrerpolicy="no-referrer" data-item="${h(coverKey(x))}" data-series="${h(auto?key:'')}" data-next="${h(JSON.stringify(sources.slice(1)))}" src="${h(sources[0])}">`
 }
 document.addEventListener('error',e=>{
