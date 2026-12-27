@@ -64,9 +64,8 @@ function header(){
  $('header').innerHTML=`<nav class="wrap"><a class="brand" href="#accueil">${icon('logo')}<span>Manhwa<b>Rank</b></span></a><a class="nav ${current==='accueil'?'on':''}" href="#accueil">Accueil</a><a class="nav ${current==='galerie'?'on':''}" href="#galerie">Tier lists</a>${btn('new','Créer <span class="long">une tier list</span>','plus','primary')}</nav>`
 }
 function image(x,cls=''){
- return `<span class="picture ${cls}">${x.cover?`<img alt="" loading="lazy" referrerpolicy="no-referrer" src="${h(x.cover)}">`:''}<span>${h(x.title)}</span></span>`
+ return `<span class="picture ${cls}">${coverTag(x)}<span>${h(x.title)}</span></span>`
 }
-document.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.remove()},true)
 function cards(xs){
  return xs.map(x=>`<article><a href="#liste/${x.id}">${image(x,'banner')}<span class="count">${icon('logo')}${x.size} titres</span><div class="info"><h3>${h(x.title)}</h3><div class="by">${icon('user')}${h(x.author)}${x.demo?'<span>Exemple</span>':''}</div></div></a>${x.demo?'':tiny('delete:'+x.id,'Supprimer la liste','bin')}</article>`).join('')
 }
@@ -249,7 +248,7 @@ async function fillMissing(alternate=false){
  let fails=0
  const active=board
  while(edit && board===active && board){
-  const x=all().find(v=>!v.cover && !tried.has(v.url))
+  const x=all().find(v=>!v.cover && !localCover(v.url.toLowerCase()) && !tried.has(v.url))
   if(!x)break
   tried.add(x.url)
   if($('#progress'))$('#progress').textContent='Recherche des couvertures…'
@@ -265,8 +264,8 @@ async function fillMissing(alternate=false){
   await new Promise(resolve=>setTimeout(resolve,alternate?2000:450))
  }
  running=false
- if($('#progress')&&edit){const n=all().filter(x=>!x.cover).length
- $('#progress').innerHTML=n?`${n} couverture(s) manquante(s). Réimporte le JSON enrichi ou complète chaque fiche. `+btn('retrycover','Réessayer','','ghost')+btn('catalog','Chercher sur MangaUpdates','search','ghost'):''}
+ if($('#progress')&&edit){const n=all().filter(x=>!x.cover && !localCover(x.url.toLowerCase())).length
+ $('#progress').innerHTML=n?`${n} couverture(s) non confirmée(s). Réimporte le JSON enrichi ou complète chaque fiche. `+btn('retrycover','Réessayer','','ghost')+btn('catalog','Chercher sur MangaUpdates','search','ghost'):''}
 }
 function importer(bulk=false){
  dialog('Ajouter des manhwas',`<div class="tabs">${btn('import','Par lien','share',bulk?'':'selected')}${btn('bulk','Fichier JSON','send',bulk?'selected':'')}</div>`+

@@ -8,3 +8,6 @@ local.sqlite*
 node_modules/
 wrangler.json
 !.dev.vars.example
+
+demonicscans_bookmarks.json
+__pycache__/

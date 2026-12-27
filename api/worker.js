@@ -68,25 +68,52 @@ async function lookupCover(target){
  await cache.put(request,new Response(cover,{headers:{'Cache-Control':'public, max-age='+(cover?86400:1800)}}))
  return cover
 }
-async function metadata(target,alternate){
+async function thumbnail(req,name){
+ let decoded
+ try{decoded=decodeURIComponent(name)}catch{}
+ check(decoded && /^[^/\\\x00-\x1f]{1,400}\.webp$/i.test(decoded),'Nom invalide.')
+ const url='https://readermc.org/images/thumbnails/'+encodeURIComponent(decoded)
+ const cache=globalThis.caches?.default
+ const key=new URL('/api/thumb',req.url)
+ key.searchParams.set('name',encodeURIComponent(decoded))
+ const hit=await cache?.match(key.href)
+ if(hit)return new Response(hit.body,hit)
+ const src=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(8000),headers:{Referer:'https://demonicscans.org/'}})
+ const type=src.headers.get('content-type')?.split(';')[0]
+ check(src.ok && /^image\/(webp|jpeg|png)$/.test(type),'Image indisponible.',404)
+ const result=new Response(src.body,{headers:{'Content-Type':type,'Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'}})
+ if(cache)await cache.put(key.href,result.clone()).catch(()=>{})
+ return result
+}
+async function metadata(target,alternate,req){
  check(validLink(target),'Lien Demonic Scans invalide.')
  if(alternate){try{return json({cover:await lookupCover(target)})}catch{return json({cover:''})}}
+ const cache=globalThis.caches?.default
+ const key=new URL('/api/cover',req.url)
+ key.searchParams.set('url',target)
+ const hit=await cache?.match(key.href)
+ if(hit)return new Response(hit.body,hit)
  let cover='',title=''
  try{
   const page=await fetch(target,{redirect:'error',signal:AbortSignal.timeout(6200),headers:{Accept:'text/html'}})
   if(page.ok && typeof HTMLRewriter!=='undefined'){
    const take=s=>{if(!s||cover)return; try{const u=new URL(s,target);if(validCover(u.href))cover=u.href}catch{}}
-   await new HTMLRewriter().on('meta[property="og:image"]',{element(e){take(e.getAttribute('content'))}})
-   .on('#manga-page img',{element(e){take(e.getAttribute('data-src')||e.getAttribute('src'))}})
+   await new HTMLRewriter().on('img.border-box[alt][src*="/images/thumbnails/"]',{element(e){take(e.getAttribute('src'))}})
    .on('#manga-info-container h1',{text(s){title+=s.text}}).transform(page).text()
   }
  }catch{}
- return json({cover,title:title.trim().slice(0,400)})
+ const response=json({cover,title:title.trim().slice(0,400)})
+ if(cache&&cover){
+  response.headers.set('Cache-Control','public, max-age=86400')
+  await cache.put(key.href,response.clone()).catch(()=>{})
+ }
+ return response
 }
 async function handle(req,env){
  const {pathname,searchParams}=new URL(req.url)
  const method=req.method
- if(pathname==='/api/cover' && method==='GET')return metadata(searchParams.get('url'),searchParams.get('source')==='mu')
+ if(pathname==='/api/cover' && method==='GET')return metadata(searchParams.get('url'),searchParams.get('source')==='mu',req)
+ if(pathname==='/api/thumb' && method==='GET')return thumbnail(req,searchParams.get('name'))
  const match=pathname.match(/^\/api\/lists(?:\/([A-Z0-9]{10}))?$/)
  check(match,'Adresse inconnue.',404)
  const id=match[1],db=env.DB

@@ -5,7 +5,7 @@ import worker from '../api/worker.js'
 const db=new DatabaseSync(process.env.TEST_DB||'local.sqlite')
 db.exec(file('drizzle/0000_lists.sql','utf8'))
 const DB={prepare(sql){const stmt=db.prepare(sql);return {bind(...args){return {first:()=>stmt.get(...args),all:()=>({results:stmt.all(...args)}),run:()=>({meta:stmt.run(...args)})}}}}}
-const types={js:'text/javascript',css:'text/css',html:'text/html',webp:'image/webp',woff:'font/woff'}
+const types={jpg:'image/jpeg',json:'application/json',js:'text/javascript',css:'text/css',html:'text/html',webp:'image/webp',woff:'font/woff'}
 const opt=(name,fallback)=>process.argv.includes(name)?process.argv[process.argv.indexOf(name)+1]:fallback
 http.createServer(async(req,res)=>{
  try{
