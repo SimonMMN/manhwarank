@@ -181,8 +181,19 @@ async function handle(req,env){
  if(method==='GET' && !id){
   const skip=Math.max(0,parseInt(searchParams.get('offset'))||0)
   const q=(searchParams.get('q')||'').trim().slice(0,100)
-  const result=await stmt('SELECT id,title,author,cover,size,updated FROM lists WHERE instr(lower(title),lower(?))>0 OR id=upper(?) ORDER BY updated DESC,id LIMIT 31 OFFSET ?',q,q,skip).all()
-  return json({lists:result.results.slice(0,30),more:result.results.length>30})
+  // Résoudre aussi les couvertures des listes publiées avant cette modification.
+  const result=await stmt(`SELECT id,title,author,cover,size,updated,
+    COALESCE((SELECT json_extract(r.value,'$.items[0]')
+      FROM json_each(l.payload,'$.rows') AS r
+      WHERE json_array_length(r.value,'$.items')>0
+      ORDER BY r.key LIMIT 1), json_extract(l.payload,'$.pool[0]')) AS firstItem
+    FROM lists AS l WHERE instr(lower(title),lower(?))>0 OR id=upper(?)
+    ORDER BY updated DESC,id LIMIT 31 OFFSET ?`,q,q,skip).all()
+  const lists=result.results.slice(0,30).map(({firstItem,...list})=>{
+   const item=JSON.parse(firstItem||'null')
+   return item?{...list,url:item.url,coverTitle:item.title,cover:item.cover||''}:list
+  })
+  return json({lists,more:result.results.length>30})
  }
  const existing=id && await stmt('SELECT * FROM lists WHERE id=?',id).first()
  if(id)check(existing,'Classement introuvable.',404)

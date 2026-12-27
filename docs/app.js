@@ -67,7 +67,7 @@ function image(x,cls=''){
  return `<span class="picture ${cls}">${coverTag(x)}<span>${h(x.title)}</span></span>`
 }
 function cards(xs){
- return xs.map(x=>`<article><a href="#liste/${x.id}">${image(x,'banner')}<span class="count">${icon('logo')}${x.size} titres</span><div class="info"><h3>${h(x.title)}</h3><div class="by">${icon('user')}${h(x.author)}${x.demo?'<span>Exemple</span>':''}</div></div></a>${x.demo?'':tiny('delete:'+x.id,'Supprimer la liste','bin')}</article>`).join('')
+ return xs.map(x=>`<article><a href="#liste/${x.id}">${image(x.coverTitle?{...x,title:x.coverTitle}:x,'banner')}<span class="count">${icon('logo')}${x.size} titres</span><div class="info"><h3>${h(x.title)}</h3><div class="by">${icon('user')}${h(x.author)}${x.demo?'<span>Exemple</span>':''}</div></div></a>${x.demo?'':tiny('delete:'+x.id,'Supprimer la liste','bin')}</article>`).join('')
 }
 function home(){
  main.innerHTML=`<section class="hero"><div class="wrap"><h1>Crée ta tier list<br><em>de manhwas.</em></h1><p>Classe tes lectures et partage tes coups de cœur.</p><div class="actions">${btn('new','Créer une tier list','plus','primary')}${anchor('galerie','Explorer les listes','grid')}</div>${read(draftKey)?btn('resume','Reprendre le brouillon','edit','ghost draft'):''}</div></section>
