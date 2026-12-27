@@ -1,5 +1,8 @@
 const thumbBase='https://readermc.org/images/thumbnails/'
 let catalog={}
+const brokenCovers=new Set()
+const coverKey=x=>JSON.stringify([x.url,x.cover])
+function needsCover(x){return brokenCovers.has(coverKey(x))||(!x.cover&&!localCover(x.url.toLowerCase()))}
 fetch('covers/index.json',{cache:'no-cache'}).then(r=>r.json()).then(data=>{
  catalog=data
  document.querySelectorAll('img[data-series]').forEach(img=>{
@@ -19,14 +22,28 @@ function coverTag(x){
  const cached=remote.startsWith(thumbBase)&&(window.API_BASE||globalThis.location?.protocol==='https:')?
   window.API_BASE+'/api/thumb?name='+encodeURIComponent(remote.slice(thumbBase.length)):remote
  const local=auto&&localCover(key)
- const sources=[...new Set([local,cached,remote].filter(Boolean))]
- return `<img alt="" loading="lazy" referrerpolicy="no-referrer" data-series="${h(auto?key:'')}" data-next="${h(JSON.stringify(sources.slice(1)))}" src="${h(sources[0])}">`
+ const guessed=key?thumbBase+encodeURIComponent(x.title)+'.webp':''
+ const sources=[...new Set([local,remote,cached,guessed].filter(Boolean))]
+ return `<img alt="" loading="lazy" referrerpolicy="no-referrer" data-item="${h(coverKey(x))}" data-series="${h(auto?key:'')}" data-next="${h(JSON.stringify(sources.slice(1)))}" src="${h(sources[0])}">`
 }
 document.addEventListener('error',e=>{
  const img=e.target
  if(!img.matches?.('img[data-next]'))return
  const next=JSON.parse(img.dataset.next)
- if(!next.length)return img.remove()
+ if(!next.length){
+  if(img.isConnected&&img.closest('.tile')){
+   brokenCovers.add(img.dataset.item)
+   img.remove()
+   if(typeof refreshCovers==='function')refreshCovers()
+  }else img.remove()
+  return
+ }
  img.src=next.shift()
  img.dataset.next=JSON.stringify(next)
+},true)
+
+document.addEventListener('load',e=>{
+ const img=e.target
+ if(!img.matches?.('img[data-item]')||!img.closest('.tile'))return
+ if(brokenCovers.delete(img.dataset.item)&&typeof refreshCovers==='function')refreshCovers()
 },true)

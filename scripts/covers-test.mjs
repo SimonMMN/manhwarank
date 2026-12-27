@@ -22,3 +22,16 @@ for(let i=0;i<2;i++){
 }
 assert.equal(calls,1)
 console.log('OK catalogue et cache simulé')
+const app=readFileSync('docs/app.js','utf8')
+const pool=Array.from({length:6},(_,i)=>({url:url+i,cover:''}))
+let attempts=0
+Object.assign(ctx,{board:{pool},edit:true,all:()=>pool,$:()=>null,$$:()=>[],persist(){},coverURL:String,setTimeout:fn=>fn(),api:async()=>{
+ if(++attempts<=5)throw Error('indisponible')
+ return {cover:'https://readermc.org/images/thumbnails/Player.webp'}
+}})
+await vm.runInContext(app.slice(app.indexOf('const tried='),app.indexOf('function importer('))+';fillMissing()',ctx)
+assert.equal(attempts,6)
+assert.ok(pool[5].cover)
+vm.runInContext('brokenCovers.add(coverKey(board.pool[5]))',ctx)
+assert.ok(ctx.needsCover(pool[5]))
+console.log('OK reprise après cinq erreurs et détection des liens cassés')

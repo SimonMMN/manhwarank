@@ -127,7 +127,7 @@ function draw(){
  <div class="tiers">${board.rows.map(row).join('')}</div>
  ${edit?btn('addrow','Ajouter une ligne','plus','wide dashed'):''}
  ${edit||board.pool.length?`<div class="line section"><h2>Non classés (${board.pool.length})</h2>${search('filter','Rechercher un manhwa')}</div><div class="slot pool" data-slot="-1">${board.pool.map((x,j)=>tile(x,-1,j)).join('')}${!board.pool.length&&edit?btn('import','Ajouter des manhwas','plus','ghost'):''}</div>`:''}
- ${edit?'<p class="note" id="progress">'+(all().some(x=>!x.cover)?btn('catalog','Chercher les couvertures sur MangaUpdates','search','ghost'):'')+'</p>':''}</section>`
+ ${edit?'<p class="note" id="progress">'+(all().some(needsCover)?btn('catalog','Chercher les couvertures sur MangaUpdates','search','ghost'):'')+'</p>':''}</section>`
  if($('#filter')){
   $('#filter').value=filter
   $('#filter').oninput=()=>$$('.pool .tile').forEach(t=>t.hidden=!t.title.toLowerCase().includes($('#filter').value.toLowerCase()))
@@ -248,28 +248,32 @@ async function fillMissing(alternate=false){
  let fails=0
  const active=board
  while(edit && board===active && board){
-  const x=all().find(v=>!v.cover && !localCover(v.url.toLowerCase()) && !tried.has(v.url))
+  const x=all().find(v=>needsCover(v) && !tried.has(v.url))
   if(!x)break
   tried.add(x.url)
   if($('#progress'))$('#progress').textContent='Recherche des couvertures…'
   try{
    const data=await api('cover?url='+encodeURIComponent(x.url)+(alternate?'&source=mu':''))
-   if(coverURL(data.cover)&&edit&&board&&all().includes(x)&&!x.cover){
+   if(coverURL(data.cover)&&edit&&board&&all().includes(x)&&needsCover(x)){
     x.cover=data.cover;fails=0;persist()
     const tile=$$('.tile').find(t=>{const [k,j]=t.dataset.pos.split(':').map(Number);return group(k)[j]===x})
     if(tile)tile.querySelector('.picture').outerHTML=image(x)
    }else fails++
   }catch{fails++}
-  if(fails>=4)break
-  await new Promise(resolve=>setTimeout(resolve,alternate?2000:450))
+  if(fails>=4 && alternate)break
+  await new Promise(resolve=>setTimeout(resolve,alternate?2000:fails>=4?1200:450))
  }
  running=false
- if($('#progress')&&edit){const n=all().filter(x=>!x.cover && !localCover(x.url.toLowerCase())).length
+ if(edit&&board&&board!==active)return fillMissing()
+ refreshCovers()
+}
+function refreshCovers(){
+ if(!running&&$('#progress')&&edit&&board){const n=all().filter(needsCover).length
  $('#progress').innerHTML=n?`${n} couverture(s) non confirmée(s). Réimporte le JSON enrichi ou complète chaque fiche. `+btn('retrycover','Réessayer','','ghost')+btn('catalog','Chercher sur MangaUpdates','search','ghost'):''}
 }
 function importer(bulk=false){
  dialog('Ajouter des manhwas',`<div class="tabs">${btn('import','Par lien','share',bulk?'':'selected')}${btn('bulk','Fichier JSON','send',bulk?'selected':'')}</div>`+
- (bulk?`<label class="file">Choisir un fichier JSON<input required type="file" accept=".json,application/json" name="file"></label><p>Importe tes favoris Demonic Scans ou restaure une sauvegarde ManhwaRank dans une liste vide.</p>${btn('help','Aide à l’importation','help','ghost')}`:
+ (bulk?`<label class="file">Choisir un fichier JSON<input required type="file" accept=".json,application/json" name="file"></label><p>Importe tes favoris Demonic Scans, complète les images avec le fichier index.json de ton dossier covers ou restaure une sauvegarde ManhwaRank dans une liste vide.</p>${btn('help','Aide à l’importation','help','ghost')}`:
  field('Lien Demonic Scans','url','',750,'url','https://demonicscans.org/manga/Magic-Emperor')+field('URL de couverture (facultatif)','cover','',2048,'url','https://…',false)),async f=>{
  if(!bulk)return add([{url:f.get('url'),cover:f.get('cover')}])
  const file=f.get('file')
@@ -296,6 +300,19 @@ function importer(bulk=false){
   if(seen.size>1500)throw Error('Limite de 1 500 titres.')
   change(()=>{board={rows,pool,title:String(xs.title||'').slice(0,100),author:String(xs.author||'').slice(0,48)}})
   return fillMissing()
+ }
+ if(xs && typeof xs==='object' && !Array.isArray(xs)){
+  const entries=new Map(Object.entries(xs).map(([key,v])=>[key.toLowerCase(),v]))
+  const fixes=[]
+  for(const item of all()){
+   const entry=entries.get(item.url.toLowerCase())
+   if(!entry||!needsCover(item))continue
+   const url=coverURL(entry.cover)
+   if(url.startsWith(thumbBase)&&url!==item.cover)fixes.push([item,url])
+  }
+  if(!fixes.length)throw Error('Aucune nouvelle adresse de couverture pour cette liste. Importe tes favoris avant index.json.')
+  change(()=>fixes.forEach(([item,url])=>item.cover=url))
+  return message(fixes.length+' adresse(s) de couverture mise(s) à jour.')
  }
  if(!Array.isArray(xs))throw Error('Le fichier doit contenir un tableau de favoris.')
  add(xs)
@@ -362,7 +379,7 @@ document.addEventListener('click',e=>{
   case 'bulk':return importer(true)
   case 'help':return help()
   case 'catalog':return dialog('Chercher les couvertures manquantes','<p>Les titres sans image seront recherchés sur MangaUpdates, à partir de leur lien. Aucun commentaire ni chapitre lu ne sera transmis. Vérifie les images proposées avant de publier.</p>',()=>{modal.close();tried.clear();fillMissing(true)},'Rechercher')
-  case 'retrycover':tried.clear();return fillMissing()
+  case 'retrycover':tried.clear();draw();return fillMissing()
   case 'remove':change(()=>group(i).splice(j,1));return message('Œuvre retirée. Utilise Annuler pour la rétablir.')
   case 'reset':return dialog('Réinitialiser le classement ?','<p>Toutes les œuvres reviendront parmi les non-classés. Les commentaires seront conservés.</p>',()=>change(()=>board.rows.forEach(r=>board.pool.push(...r.items.splice(0)))),'Réinitialiser')
   case 'undo':if(historyStack.length){board=JSON.parse(historyStack.pop());persist();draw()}return
