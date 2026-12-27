@@ -23,7 +23,9 @@ function coverTag(x){
   window.API_BASE+'/api/thumb?name='+encodeURIComponent(remote.slice(thumbBase.length)):remote
  const local=auto&&localCover(key)
  const guessed=key?thumbBase+encodeURIComponent(x.title)+'.webp':''
- const sources=[...new Set([local,remote,cached,guessed].filter(Boolean))]
+ const persistent=auto&&key&&(window.API_BASE||globalThis.location?.protocol==='https:')?
+  window.API_BASE+'/api/series-cover?url='+encodeURIComponent(x.url):''
+ const sources=[...new Set([local,persistent,remote,cached,guessed].filter(Boolean))]
  return `<img alt="" loading="lazy" referrerpolicy="no-referrer" data-item="${h(coverKey(x))}" data-series="${h(auto?key:'')}" data-next="${h(JSON.stringify(sources.slice(1)))}" src="${h(sources[0])}">`
 }
 document.addEventListener('error',e=>{

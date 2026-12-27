@@ -109,9 +109,53 @@ async function metadata(target,alternate,req){
  }
  return response
 }
+async function seriesCover(req,env,target){
+ check(validLink(target),'Fiche invalide.')
+ check(env.COVERS,'Stockage non configuré.',503)
+ const path=new URL(target).pathname.replace(/\/$/,'').toLowerCase()
+ const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(path))
+ const id=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')
+ const objectKey='series/'+id
+ const cache=globalThis.caches?.default
+ const cacheKey=new URL('/api/series-cover/'+id,req.url).href
+ const hit=await cache?.match(cacheKey)
+ if(hit)return new Response(hit.body,hit)
+ let stored=await env.COVERS.get(objectKey)
+ let body=stored?.body,type=stored?.httpMetadata?.contentType
+ if(!stored){
+  // Seule la fiche de la série peut désigner une image à conserver.
+  const {cover}=await (await metadata(target,false,req)).json()
+  const base='https://readermc.org/images/thumbnails/'
+  check(cover?.startsWith(base),'Couverture introuvable.',404)
+  const src=await thumbnail(req,new URL(cover).pathname.slice('/images/thumbnails/'.length))
+  type=src.headers.get('content-type')
+  const limit=2*1024*1024
+  const reader=src.body.getReader(),parts=[]
+  let size=0
+  while(true){
+   const {done,value}=await reader.read()
+   if(done)break
+   size+=value.length
+   if(size>limit){await reader.cancel();check(false,'Image trop grande.',413)}
+   parts.push(value)
+  }
+  body=await new Blob(parts).arrayBuffer()
+  const bytes=new Uint8Array(body)
+  const magic=(...values)=>values.every((v,i)=>bytes[i]===v)
+  check(size>64 && ((type==='image/jpeg'&&magic(255,216,255))||
+   (type==='image/png'&&magic(137,80,78,71,13,10,26,10))||
+   (type==='image/webp'&&magic(82,73,70,70)&&String.fromCharCode(...bytes.slice(8,12))==='WEBP')),'Image invalide.',422)
+  await env.COVERS.put(objectKey,body,{httpMetadata:{contentType:type},onlyIf:{etagDoesNotMatch:'*'}})
+ }
+ check(/^image\/(jpeg|png|webp)$/.test(type),'Format invalide.',415)
+ const result=new Response(body,{headers:{'Content-Type':type,'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'}})
+ if(cache)await cache.put(cacheKey,result.clone()).catch(()=>{})
+ return result
+}
 async function handle(req,env){
  const {pathname,searchParams}=new URL(req.url)
  const method=req.method
+ if(pathname==='/api/series-cover' && method==='GET')return seriesCover(req,env,searchParams.get('url'))
  if(pathname==='/api/cover' && method==='GET')return metadata(searchParams.get('url'),searchParams.get('source')==='mu',req)
  if(pathname==='/api/thumb' && method==='GET')return thumbnail(req,searchParams.get('name'))
  const match=pathname.match(/^\/api\/lists(?:\/([A-Z0-9]{10}))?$/)

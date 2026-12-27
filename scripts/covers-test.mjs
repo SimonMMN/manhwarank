@@ -35,3 +35,25 @@ assert.ok(pool[5].cover)
 vm.runInContext('brokenCovers.add(coverKey(board.pool[5]))',ctx)
 assert.ok(ctx.needsCover(pool[5]))
 console.log('OK reprise après cinq erreurs et détection des liens cassés')
+const objects=new Map()
+const env={COVERS:{
+ async get(k){return objects.get(k)},
+ async put(k,body,opt){objects.set(k,{body,httpMetadata:opt.httpMetadata})}
+}}
+const endpoint='https://example.test/api/series-cover?url='+encodeURIComponent(url)
+const meta=new URL('/api/cover',endpoint)
+meta.searchParams.set('url',url)
+saved.set(meta.href,Response.json({cover:'https://readermc.org/images/thumbnails/Player.webp'}))
+const jpg=new Uint8Array(100)
+jpg.set([255,216,255])
+globalThis.fetch=async()=>new Response(jpg,{headers:{'Content-Type':'image/jpeg'}})
+const first=await worker.fetch(new Request(endpoint),env)
+assert.equal(first.status,200)
+assert.equal(objects.size,1)
+saved.clear()
+globalThis.fetch=async()=>{throw Error('offline')}
+const offline=await worker.fetch(new Request(endpoint),env)
+assert.equal(offline.status,200)
+assert.deepEqual(new Uint8Array(await offline.arrayBuffer()),jpg)
+assert.equal((await worker.fetch(new Request(endpoint.replace('demonicscans.org','example.org')),env)).status,400)
+console.log('OK lecture R2 simulée sans cache ni accès à la source')
